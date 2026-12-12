@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings, get_settings
-from app.intelligence.deterministic import parse_explicit
+from app.intelligence.deterministic import clause_bounds, parse_explicit
 from app.intelligence.featherless import ProviderError, complete as featherless_complete
 from app.intelligence.gemini import complete as gemini_complete
 from app.intelligence.structured_sms import parse_structured
@@ -48,7 +48,7 @@ _WORDS = {
     "ଦଶ": 10, "ବିଶ": 20, "ତିରିଶ": 30,
 }
 _KIT_MARKERS = ("relief kit", "relief kits", "relif kit", "relif kits", "किट", "କିଟ")
-_NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ")
+_NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ", "ନାହିଁ")
 _DELIVERED = ("already delivered", "were delivered", "was delivered", "already sent", "have been sent", "भेज दिया", "भेज दिए")
 
 
@@ -63,14 +63,19 @@ def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
 
 
 def _negated_span(text: str, start: int, end: int) -> bool:
+    """Negation applies only inside the same clause, and only near the phrase."""
+    left, right = clause_bounds(text, start, end)
+    window = text[max(left, start - 24) : min(right, end + 40)]
     pattern = "|".join(re.escape(word) for word in _NEGATION)
-    window = text[max(0, start - 24) : end + 40]
     return re.search(rf"(?<![\w])(?:{pattern})(?![\w])", window, flags=re.IGNORECASE) is not None
 
 
 def _delivered(text: str, start: int, end: int) -> bool:
-    window = text[max(0, start - 24) : end + 40].casefold()
-    return any(phrase in window for phrase in _DELIVERED)
+    left, right = clause_bounds(text, start, end)
+    clause = text[left:right].casefold()
+    if re.search(r"(?<![\w])delivered(?![\w])", clause):
+        return True
+    return any(phrase in clause for phrase in _DELIVERED)
 
 
 def _negated(text: str, start: int) -> bool:
@@ -206,9 +211,10 @@ _RAW_FIELDS = (
 
 
 def raw_schema_valid(payload: object) -> bool:
-    """Reject an empty object or a field whose type cannot be normalised.
+    """Reject an empty object or a field whose JSON type cannot be grounded.
 
-    A partial object can still be grounded from the message. An empty object
+    This is not the provider's full required schema. A partial object with
+    well-typed fields can still be grounded from the message. An empty object
     cannot. Nulls and booleans are not kit quantities.
     """
     if not isinstance(payload, dict) or not payload:

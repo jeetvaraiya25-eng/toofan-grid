@@ -43,11 +43,12 @@ def _same_simulator_body(message: IncomingMessage, event_id: UUID, text: str, la
 
 
 def _keep_away_from_model(text: str) -> bool:
-    """OTPs and bare codes are not disaster requests and are not sent to a model."""
+    """Sensitive messages stay local even when they also contain relief words.
+
+    A relief keyword does not override a one-time password. The message is
+    still stored for a person to read. Its text is not sent to a model.
+    """
     folded = text.casefold()
-    relief = ("relief", "kit", "village", "help", "flood", "बाढ़", "ବନ୍ୟା", "trapped", "unsafe")
-    if any(word in folded or word in text for word in relief):
-        return False
     if "otp" in folded or "one-time password" in folded or "one time password" in folded:
         return True
     compact = "".join(character for character in text if character.isalnum())
@@ -106,15 +107,15 @@ def accept_message(
     db.rollback()
     if _keep_away_from_model(text):
         extracted = {
-            "status": "extraction_failed",
+            "status": "needs_review",
             "confidence": "unknown",
             "safety_status": "unknown",
             "urgency": "unknown",
             "reported_kit_quantity": 0,
             "village_id": None,
             "needs": [],
-            "evidence_summary": "Not sent to a language model. The text matched an unrelated personal-message pattern.",
-            "extraction_error": "The message was stored without sending its text to an external model.",
+            "evidence_summary": "Stored for a person to review. The text was not sent to a language model.",
+            "extraction_error": None,
             "extractor": "none",
         }
     else:

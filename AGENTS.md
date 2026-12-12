@@ -96,7 +96,7 @@ These rules apply to every commit in this project.
 11. Do not rewrite existing commit history without the user's explicit permission. That includes amend, rebase, and force-push.
 12. Follow mandatory hackathon AI-usage disclosure requirements in submission materials. That disclosure is separate from commit attribution.
 
-The independent audit of `870ece9` required fixes. Those fixes are in the backend. One carrier SMS remains the only physical delivery. The listener on port 8004 was not restarted. No new live Gemini call was made. The backend is not a production disaster system. The frontend handoff is still for Codex.
+The independent audit of `870ece9` and the verification of `741aa2b` required fixes. Those fixes are in the backend. One carrier SMS remains the only physical delivery. The listener on port 8004 was not restarted. No new live Gemini call was made. The backend is not a production disaster system. The frontend handoff is still for Codex.
 
 The owner identity established for this repository:
 

@@ -46,12 +46,13 @@ Known named scenarios include `balanced-01`, `shortage-01`, `closure-01`, `closu
 
 The stored run is synthetic. The current extraction record scores 43 completed Gemini calls. Seventeen further held-out messages were rate-limited and are not zeros. Duplicate precision of 1.0 is on a synthetic set that uses the same place markers as the rule. Fairness does not override critical unmet demand.
 
-`GET /api/v1/benchmarks` still returns `benchmark/results/benchmarks.json`. Its note also names `benchmark/results/benchmarks-2026-12-13-proportional-order.json` when that file is present. That later file does not replace the historical rows. Do not present either file as production accuracy.
+`GET /api/v1/benchmarks` returns `revised_suite`. `historical_proportional_allocated_kits` is 897 from `benchmark/results/benchmarks.json`. `proportional_allocated_kits` is the later descending-quota suite, 1183 in the stored file, and `replaces_historical_rows` is false. Read `revised_suite.file` for that suite. Do not present either number as production accuracy. Display `objective_value_exact` whenever an allocation objective may exceed `9007199254740991`. The JSON number `objective_value` remains for existing clients.
 
 ## What changed for the control room
 
 - `GET /api/v1/public/overview` `latest_allocation` is the latest **approved operational** run. It includes `mode`. A simulation is not shown there. `mode` is `operational` or `simulation`.
-- Approving a run whose `mode` is `simulation` returns 409. Approval of an operational run does not cancel an older approval. The audit payload lists prior approved operational run ids. The bearer token is a shared operator credential, not an identified person. Show `actor_label` as a label.
+- Approving a run whose `mode` is `simulation` returns 409. Approval of an operational run does not cancel an older approval and does not consume inventory. The public overview and the dashboard summary both follow `approved_at`, then the greater run id. The audit payload lists prior approved operational run ids. The bearer token is a shared operator credential, not an identified person. Show `actor_label` as a label.
+- `GET /api/v1/audit-events?event_type=report_corrected` returns correction events. Counterfactual `allocated_kits_delta` ranks positive, then zero, then negative. Null means that scenario was not measured and sorts last. Zero is a real measured change.
 - Review `decision` may be `verify`, `reject`, or `correct`. `correct` changes the kit quantity of a report that is already verified and writes `report_corrected`. It does not change the village. A village total above 10000 verified kits returns 422 and is not truncated.
 - Confirming a duplicate returns 409 when the suggestion is stale, the reports are in different villages, or the decision contradicts an existing confirmation. Demand does not change on that 409.
 - Counterfactual rows include `target_warehouse_id`, `target_before`, and `target_after` for the warehouse that was changed. `mutates_operations` stays false.

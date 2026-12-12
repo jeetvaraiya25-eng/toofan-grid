@@ -4,7 +4,7 @@ This note is for an independent review of the backend. Treat the readiness repor
 
 ## Current evidence
 
-The independent audit of `870ece9` required fixes. The remediation record is `docs/backend-readiness-report.md`. Read that section before the older bullets below.
+The independent audit of `870ece9` required fixes, and the verification of `741aa2b` required a second pass. The current record is `docs/backend-readiness-report.md`. Read that section before the older bullets below. Simulation approval is rejected. Public allocation references include `mode`. The selected plan is the latest `approved_at`. `report_corrected` is a filterable audit event. `revised_suite` separates the historical 897-kit proportional result from the later 1183-kit file.
 
 - One carrier SMS remains `benchmark/results/carrier-sms-2026-12-12.json`. No second physical SMS was sent. The listener on port 8004 was not restarted, so it is still the process that received that message. Idempotency and extraction changes need a physical retest before they are treated as live.
 - One carrier SMS: `benchmark/results/carrier-sms-2026-12-12.json`. Demand went from 90 to 94 only after human verification. Allocation was 90 kits, 4 unmet, because all six vehicles were used. The certificate was valid. No second delivery arrived, so do not treat replay as observed on the phone.

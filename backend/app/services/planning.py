@@ -602,6 +602,7 @@ def to_response(db: Session, run: AllocationRun) -> AllocationRunResponse:
         "constraint_violations": run.constraint_violations,
         "solver_runtime_ms": run.solver_runtime_ms,
         "objective_value": run.objective_value,
+        "objective_value_exact": None if run.objective_value is None else str(run.objective_value),
         "explanation": run.explanation,
         "live_inputs_changed": live_inputs_changed(db, run),
         "approved_at": run.approved_at,

@@ -156,7 +156,7 @@ def _latest_run(db: Session, event_id: UUID) -> AllocationRun | None:
             AllocationRun.mode == "operational",
             AllocationRun.approval_status == "approved",
         )
-        .order_by(AllocationRun.created_at.desc())
+        .order_by(AllocationRun.approved_at.desc(), AllocationRun.id.desc())
     )
 
 

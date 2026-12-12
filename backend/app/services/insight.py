@@ -186,6 +186,13 @@ def _changed(problem: SolveInput, **deltas: int) -> SolveInput:
     return replace(problem, warehouses=tuple(warehouses), time_limit_seconds=2)
 
 
+def _delta_rank(delta: int | None) -> tuple[int, int]:
+    """Positive, then zero, then negative. None means the solve produced no measured delta."""
+    if delta is None:
+        return (1, 0)
+    return (0, -delta)
+
+
 def counterfactuals(db: Session, run_id: UUID) -> dict:
     run = _run_in_active_event(db, run_id)
     problem = _problem_from_snapshot(run.input_snapshot)
@@ -221,11 +228,11 @@ def counterfactuals(db: Session, run_id: UUID) -> dict:
                     "target_after": after,
                 }
             )
-    scenarios.sort(key=lambda item: item["allocated_kits_delta"] or -10**9, reverse=True)
+    scenarios.sort(key=lambda item: _delta_rank(item["allocated_kits_delta"]))
     return {
         "allocation_run_id": str(run.id),
         "baseline_allocated_kits": base_allocated,
         "scenarios": scenarios,
-        "ranking": "Higher additional allocated kits rank first. No cost data is used.",
+        "ranking": "Measured deltas rank positive, then zero, then negative. A null delta is unavailable and sorts last. Zero is a measured result.",
         "limitations": "Each scenario is a fresh solve on a copied snapshot. Operational stock and roads are unchanged.",
     }

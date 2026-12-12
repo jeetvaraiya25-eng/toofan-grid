@@ -208,6 +208,7 @@ class AllocationRunResponse(APIModel):
     constraint_violations: list[ConstraintViolation]
     solver_runtime_ms: int
     objective_value: int | None
+    objective_value_exact: str | None
     explanation: str
     live_inputs_changed: bool
     approved_at: UtcDateTime | None

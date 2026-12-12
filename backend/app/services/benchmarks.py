@@ -66,6 +66,20 @@ def _note(payload: dict, fallback: str) -> str:
     return note
 
 
+def _revised_suite() -> dict:
+    extra = results_path().parent / "benchmarks-2026-12-13-proportional-order.json"
+    kits = None
+    if extra.exists():
+        stored = json.loads(extra.read_text())
+        kits = stored.get("strategies", {}).get("proportional", [None])[0]
+    return {
+        "file": "benchmark/results/benchmarks-2026-12-13-proportional-order.json" if extra.exists() else None,
+        "proportional_allocated_kits": kits,
+        "historical_proportional_allocated_kits": 897,
+        "replaces_historical_rows": False,
+    }
+
+
 def index() -> dict:
     payload = _load()
     if payload is None:
@@ -75,6 +89,7 @@ def index() -> dict:
             "git_revision": None,
             "strategies": list(STRATEGIES),
             "generated_at": None,
+            "revised_suite": _revised_suite(),
             "note": "No benchmark has been executed. This response is not a result.",
         }
     return {
@@ -83,6 +98,7 @@ def index() -> dict:
         "git_revision": payload.get("git_revision"),
         "strategies": list(STRATEGIES),
         "generated_at": payload.get("generated_at"),
+        "revised_suite": _revised_suite(),
         "note": _note(payload, "Stored synthetic benchmark results."),
     }
 

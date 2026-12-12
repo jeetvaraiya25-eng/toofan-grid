@@ -8,13 +8,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import require_operator
 from app.config import Settings, get_settings
 from app.database.models import DuplicateCandidate, ExtractedReport, IncomingMessage
-from app.database.session import get_db
+from app.database.session import get_db, get_sessionmaker
 from app.errors import ApiError
 from app.messaging.android_sms import WebhookRejected, parse_webhook, signature_matches as android_signature_matches
 from app.messaging.android_sms import timestamp_is_fresh
@@ -202,7 +203,7 @@ def decide(candidate_id: UUID, body: DuplicateDecisionRequest, db: Session = Dep
 
 
 @webhooks.post("/webhooks/twilio/sms")
-async def twilio_sms(request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+async def twilio_sms(request: Request, settings: Settings = Depends(get_settings)):
     if not settings.twilio_account_sid.strip() or not settings.twilio_auth_token.strip():
         raise ApiError(501, "provider_not_configured", "Twilio is not configured. Use the SMS simulator.")
     form = await request.form()
@@ -215,19 +216,26 @@ async def twilio_sms(request: Request, db: Session = Depends(get_db), settings: 
         raise ApiError(422, "validation_error", "Body must be at most 1000 characters.")
     if not signature_matches(settings.twilio_auth_token, str(request.url), params, request.headers.get("X-Twilio-Signature")):
         raise ApiError(401, "unauthorized", "Twilio signature is missing or invalid.")
+    def _store_twilio():
+        session = get_sessionmaker()()
+        try:
+            return accept_message(
+                session,
+                source="twilio",
+                data_origin="provider",
+                idempotency_key=message_sid,
+                text=body,
+                language_hint="unknown",
+                received_at=None,
+                event_id=None,
+                provider_message_ref=message_sid,
+                actor="twilio",
+            )
+        finally:
+            session.close()
+
     try:
-        accept_message(
-            db,
-            source="twilio",
-            data_origin="provider",
-            idempotency_key=message_sid,
-            text=body,
-            language_hint="unknown",
-            received_at=None,
-            event_id=None,
-            provider_message_ref=message_sid,
-            actor="twilio",
-        )
+        await run_in_threadpool(_store_twilio)
     except ApiError as exc:
         if exc.status_code == 409:
             raise ApiError(503, "integration_unavailable", "The message could not be stored.") from exc
@@ -241,8 +249,12 @@ def exotel_sms() -> None:
 
 
 @android_webhook.post("/api/v1/webhooks/android-sms/sms")
-async def android_sms(request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
-    """Accept one signed sms:received event. The response has no message text and no phone number."""
+async def android_sms(request: Request, settings: Settings = Depends(get_settings)):
+    """Accept one signed sms:received event. The response has no message text and no phone number.
+
+    Signature checks stay on the event loop. Storage and model calls run in a
+    worker thread so a slow provider does not block health checks.
+    """
     secret = settings.sms_gateway_signing_key.strip()
     if not secret:
         raise ApiError(501, "provider_not_configured", "SMS Gateway for Android is not configured.")
@@ -266,19 +278,26 @@ async def android_sms(request: Request, db: Session = Depends(get_db), settings:
     if parsed["action"] == "ignore":
         logger.info("android_sms_webhook result=ignored")
         return {"status": "ignored"}
+    def _store_android():
+        session = get_sessionmaker()()
+        try:
+            return accept_message(
+                session,
+                source="android_sms",
+                data_origin="provider",
+                idempotency_key=parsed["idempotency_key"],
+                text=parsed["text"],
+                language_hint="unknown",
+                received_at=parsed["received_at"],
+                event_id=None,
+                provider_message_ref=parsed["provider_message_ref"],
+                actor="android_sms",
+            )
+        finally:
+            session.close()
+
     try:
-        _message, _report, replay = accept_message(
-            db,
-            source="android_sms",
-            data_origin="provider",
-            idempotency_key=parsed["idempotency_key"],
-            text=parsed["text"],
-            language_hint="unknown",
-            received_at=parsed["received_at"],
-            event_id=None,
-            provider_message_ref=parsed["provider_message_ref"],
-            actor="android_sms",
-        )
+        _message, _report, replay = await run_in_threadpool(_store_android)
     except ApiError as exc:
         if exc.status_code == 409 and exc.detail["error"]["code"] == "no_active_event":
             logger.info("android_sms_webhook result=no_active_event")

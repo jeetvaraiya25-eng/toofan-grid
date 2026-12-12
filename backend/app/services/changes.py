@@ -237,6 +237,7 @@ AUDIT_TYPES = {
     "extraction_failed",
     "report_verified",
     "report_rejected",
+    "report_corrected",
     "duplicate_confirmed",
     "duplicate_rejected",
     "inventory_updated",

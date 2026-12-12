@@ -198,7 +198,7 @@ Auth: none.
 }
 ```
 
-When an event exists, `data_origin` copies the event and `disaster_event` is `{ "id", "name", "status", "data_origin" }`. `latest_allocation` is null or `{ "id", "solver_status", "approval_status", "created_at" }`. Counts of 0 with `disaster_event: null` mean the overview is empty. Clients must not present that body as a measured relief operation.
+When an event exists, `data_origin` copies the event and `disaster_event` is `{ "id", "name", "status", "data_origin" }`. `latest_allocation` is null or `{ "id", "solver_status", "approval_status", "mode", "created_at" }`. It is the operational run with the latest `approved_at`. An equal timestamp uses the greater run id. A simulation is never selected. The operator dashboard uses the same rule. Counts of 0 with `disaster_event: null` mean the overview is empty. Clients must not present that body as a measured relief operation.
 
 ### GET /api/v1/dashboard/summary
 
@@ -951,9 +951,9 @@ Auth: operator.
 
 200 returns the run. Approve is allowed only when `approval_status` is `proposed` and `solver_status` is `optimal` or `feasible`. Reject is allowed for any `proposed` run. Anything else is 409 `conflict`. There is no route that edits kit numbers on an existing run.
 
-Approving an `operational` run is also 409 `conflict` when `live_inputs_changed` is true. Live demand, warehouse stock, fleet, or road state has drifted, so the stored plan is not approved as the current operational recommendation. Rejection of that stale run is still allowed. A `simulation` run may be approved while live inputs differ, because approval is not dispatch and does not change stock or roads. The response still has `approval_means_delivery: false`.
+Approving an `operational` run is also 409 `conflict` when `live_inputs_changed` is true. Live demand, warehouse stock, fleet, or road state has drifted, so the stored plan is not approved as the current operational recommendation. Rejection of that stale run is still allowed. A `simulation` run cannot be approved. Approval does not consume stock and does not dispatch. The response still has `approval_means_delivery: false`.
 
-Approving sets `approved_at` and leaves `approval_means_delivery` false. Rejecting sets `rejected_at`.
+Approving sets `approved_at` and leaves `approval_means_delivery` false. Rejecting sets `rejected_at`. The public overview and the operator dashboard both select the approved operational run with the latest `approved_at`, then the greater run id. Older approvals stay in history. `objective_value_exact` is the decimal text of `objective_value`. Clients that use JavaScript numbers must display the string once the value exceeds 9007199254740991.
 
 ## Disruption and re-planning
 

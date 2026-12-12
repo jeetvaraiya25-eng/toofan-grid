@@ -99,7 +99,9 @@ curl -s -H "Authorization: Bearer $OPERATOR_API_TOKEN" \
 
 A row there means the signed webhook was stored. It is a confirmed carrier delivery only if that SMS was sent from the second phone with Wi-Fi and mobile data off. The integration detail separates configuration, the historical test on 12 December 2026, and current health. Current health stays unknown until this process has a live check. A historical row does not mean the tunnel is online. The report stays `needs_review` until an operator verifies it. Verified demand changes only after that review.
 
-Idempotency for this gateway is `deviceId` plus `messageId`. A new webhook envelope for the same device and message returns the stored row. A different body for that pair returns 409. A different `messageId` is a different SMS. This identity change is in the current code. The listener on port 8004 was not restarted, so a physical retest is required before a live phone uses it. No second carrier SMS was sent for that retest.
+Idempotency for this gateway is `deviceId` plus `messageId`. A new webhook envelope for the same device and message returns the stored row. A different body for that pair returns 409. A different `messageId` is a different SMS. The listener on port 8004 was not restarted. No second carrier SMS was sent.
+
+When a restart is explicitly authorised, stop only the port 8004 process and its tunnel. Do not stop ports 8000, 8001, or 8003. From `backend/`, run `DATABASE_URL='sqlite:///./toofan_sms_demo.db' .venv/bin/alembic upgrade head` against that listener database, then start `webhook_app` on port 8004 again and open a new tunnel only to that port. Register `sms:received` on the new URL. From a second phone, with Wi-Fi and mobile data off and cellular service on, send one new synthetic SMS such as `Synthetic Danpur needs 4 relief kits`. Confirm one signed row, human review before demand changes, and an audit event that does not contain the message body. Send a separate redelivery only if the gateway provides one. A new SMS is not a replay. An OTP to that SIM must be stored and must not be sent to a model. Until that retest, current health stays unknown.
 
 ## Privacy
 

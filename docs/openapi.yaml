@@ -1000,7 +1000,7 @@ paths:
           description: |
             Conflict. Includes a second decision, a run that is not optimal or feasible,
             and an operational run whose live demand, stock, fleet, or roads no longer match the snapshot.
-            Rejection of a stale operational run is still allowed. A simulation run may be approved because approval is not dispatch.
+            Rejection of a stale operational run is still allowed. A simulation run cannot be approved. Approval does not dispatch or consume stock.
           content:
             application/json:
               schema:
@@ -2941,7 +2941,7 @@ components:
     AllocationRun:
       type: object
       additionalProperties: false
-      required: [id, disaster_event_id, parent_run_id, kind, trigger, mode, solver_status, approval_status, approval_means_delivery, commodity, input_snapshot_version, input_snapshot, parameters, total_verified_demand_kits, total_available_inventory_kits, total_allocated_kits, unmet_demand_kits, total_demand_coverage_ratio, village_coverage, critical_village_coverage_ratio, worst_served_village_coverage_ratio, fairness_shortfalls, warehouse_allocations, vehicle_trips, estimated_travel_time_min, unreachable_villages, constraint_violations, solver_runtime_ms, objective_value, explanation, live_inputs_changed, approved_at, rejected_at, actor_label, created_at]
+      required: [id, disaster_event_id, parent_run_id, kind, trigger, mode, solver_status, approval_status, approval_means_delivery, commodity, input_snapshot_version, input_snapshot, parameters, total_verified_demand_kits, total_available_inventory_kits, total_allocated_kits, unmet_demand_kits, total_demand_coverage_ratio, village_coverage, critical_village_coverage_ratio, worst_served_village_coverage_ratio, fairness_shortfalls, warehouse_allocations, vehicle_trips, estimated_travel_time_min, unreachable_villages, constraint_violations, solver_runtime_ms, objective_value, objective_value_exact, explanation, live_inputs_changed, approved_at, rejected_at, actor_label, created_at]
       properties:
         id:
           $ref: "#/components/schemas/Uuid"
@@ -3016,6 +3016,13 @@ components:
           oneOf:
             - type: integer
             - type: "null"
+          description: JSON number. Values above 2^53 are not exact in JavaScript. Use objective_value_exact.
+        objective_value_exact:
+          oneOf:
+            - type: string
+              pattern: "^-?[0-9]+$"
+            - type: "null"
+          description: Decimal digits of the same objective, safe for clients that cannot hold every integer.
         explanation:
           type: string
         live_inputs_changed:
@@ -3247,10 +3254,27 @@ components:
             $ref: "#/components/schemas/Disruption"
         page:
           $ref: "#/components/schemas/PageMeta"
+    RevisedSuite:
+      type: object
+      additionalProperties: false
+      required: [file, proportional_allocated_kits, historical_proportional_allocated_kits, replaces_historical_rows]
+      properties:
+        file:
+          oneOf:
+            - type: string
+            - type: "null"
+        proportional_allocated_kits:
+          oneOf:
+            - type: integer
+            - type: "null"
+        historical_proportional_allocated_kits:
+          type: integer
+        replaces_historical_rows:
+          type: boolean
     BenchmarkIndex:
       type: object
       additionalProperties: false
-      required: [status, results_present, git_revision, strategies, generated_at, note]
+      required: [status, results_present, git_revision, strategies, generated_at, revised_suite, note]
       properties:
         status:
           $ref: "#/components/schemas/BenchmarkStatus"
@@ -3264,6 +3288,8 @@ components:
             $ref: "#/components/schemas/StrategyId"
         generated_at:
           $ref: "#/components/schemas/NullableDateTime"
+        revised_suite:
+          $ref: "#/components/schemas/RevisedSuite"
         note:
           type: string
     FieldAccuracy:

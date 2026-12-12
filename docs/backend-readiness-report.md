@@ -1,6 +1,8 @@
 # Backend readiness report
 
-The audit remediation below is the current record. Earlier tables stay as history. Do not average extraction files. This is not a production-ready disaster system.
+The targeted fixes after `741aa2b` are the current record. Earlier tables stay as history. Do not average extraction files. This is not a production-ready disaster system.
+
+Sensitive messages, including an OTP that also says "help" or names relief, are stored for a person and are not sent to a model. Android and Twilio ingestion run off the event loop. The public overview and the dashboard select the operational run with the latest `approved_at`. `report_corrected` can be filtered. Clause boundaries keep "no water" from cancelling a kit request, and "delivered" or Odia `ନାହିଁ` from creating one. Counterfactual rank is positive, zero, negative, then unavailable. `objective_value_exact` is the decimal string. `revised_suite` points at the 1183-kit proportional file and keeps 897 as the historical figure. The live listener on port 8004 has still not been restarted.
 
 ## Independent audit remediation
 
