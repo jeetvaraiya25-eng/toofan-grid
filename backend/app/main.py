@@ -26,6 +26,16 @@ def create_app() -> FastAPI:
             "approval, audit history, and stored benchmark reads are implemented."
         ),
     )
+    @app.middleware("http")
+    async def limit_request_body(request, call_next):
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > 100_000:
+            return JSONResponse(
+                status_code=413,
+                content=error_body("validation_error", "The request body exceeds 100000 bytes."),
+            )
+        return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

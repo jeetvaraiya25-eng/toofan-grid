@@ -111,17 +111,48 @@ def first_come(problem: SolveInput, village_order: list[str]) -> SolveResult:
     return allocate(problem, village_order, caps, leftover=False)
 
 
-def proportional(problem: SolveInput, village_order: list[str]) -> SolveResult:
+def _proportional_caps(problem: SolveInput) -> dict[str, int]:
+    """Hamilton apportionment. Each cap is a kit target, then one vehicle carries up to its capacity."""
     reachable = {arc.village_id for arc in problem.arcs}
-    demand_total = sum(village.demand for village in problem.villages if village.village_id in reachable)
+    villages = [village for village in problem.villages if village.village_id in reachable and village.demand > 0]
+    demand_total = sum(village.demand for village in villages)
     supply = min(
         sum(warehouse.inventory for warehouse in problem.warehouses),
         sum(warehouse.vehicles * warehouse.capacity for warehouse in problem.warehouses),
+        demand_total,
     )
-    caps = {}
-    for village in problem.villages:
-        if village.village_id not in reachable or demand_total == 0:
-            caps[village.village_id] = 0
-        else:
-            caps[village.village_id] = min(village.demand, (village.demand * supply) // demand_total)
-    return allocate(problem, village_order, caps, leftover=True)
+    caps = {village.village_id: 0 for village in problem.villages}
+    if demand_total == 0 or supply <= 0:
+        return caps
+    floors = []
+    for village in villages:
+        quota = village.demand * supply / demand_total
+        base = min(village.demand, int(quota))
+        caps[village.village_id] = base
+        floors.append((quota - base, village.demand, village.village_id))
+    remaining = supply - sum(caps.values())
+    for _fraction, _demand, village_id in sorted(floors, reverse=True):
+        if remaining <= 0:
+            break
+        village = next(item for item in villages if item.village_id == village_id)
+        if caps[village_id] >= village.demand:
+            continue
+        caps[village_id] += 1
+        remaining -= 1
+    return caps
+
+
+def proportional(problem: SolveInput, village_order: list[str]) -> SolveResult:
+    return allocate(problem, village_order, _proportional_caps(problem), leftover=False)
+
+
+def urgency_greedy(problem: SolveInput, village_order: list[str]) -> SolveResult:
+    """Serve critical demand before lower urgencies. Ties follow the supplied village order."""
+    rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
+    position = {village_id: index for index, village_id in enumerate(village_order)}
+    ordered = sorted(
+        problem.villages,
+        key=lambda village: (rank.get(village.urgency, 4), position.get(village.village_id, 10**6), village.village_id),
+    )
+    caps = {village.village_id: village.demand for village in problem.villages}
+    return allocate(problem, [village.village_id for village in ordered], caps, leftover=False)

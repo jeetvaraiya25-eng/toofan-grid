@@ -67,6 +67,8 @@ class Settings(BaseSettings):
             )
         if not self.operator_api_token:
             raise RuntimeError("Production requires OPERATOR_API_TOKEN.")
+        if self.operator_api_token in {"local-dev-token", "test-operator-token", "changeme"}:
+            raise RuntimeError("Production refuses a published local operator token.")
 
 
 @lru_cache
