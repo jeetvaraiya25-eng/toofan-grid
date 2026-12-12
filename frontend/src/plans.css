@@ -1,0 +1,233 @@
+.plan-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.plan-stack :where(small, p) {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.plan-stack p:last-child {
+  margin-bottom: 0;
+}
+.plan-stack h3 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.plan-stack * + h3 {
+  margin-top: 1.6rem;
+}
+.plan-stack summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plan-stack pre {
+  font-size: 0.875rem;
+  overflow: auto;
+  max-height: 24rem;
+}
+.plan-stack fieldset {
+  min-width: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-row,
+.plan-form {
+  display: flex;
+  gap: 0.9rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.plan-row:has(.tag) {
+  align-items: center;
+}
+.plan-row a {
+  margin-inline-start: auto;
+}
+.plan-stack a {
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.plan-form label,
+.plan-grow {
+  flex: 1 1 8rem;
+}
+.plan-stack :where(label:not(.plan-check)) {
+  display: grid;
+  color: var(--muted);
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.plan-stack :where(select, input:not([type='checkbox'])) {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.plan-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.plan-check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.plan-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.1rem;
+}
+@container (min-width: 870px) {
+  .plan-split {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 0.5fr);
+  }
+}
+.plan-summary.panel {
+  background: linear-gradient(117deg, rgba(72, 229, 204, 0.095), transparent 65%), var(--panel);
+}
+.plan-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 45%), 1fr));
+  margin: 0;
+  row-gap: 1.2rem;
+  padding: 1.4rem 0;
+}
+.plan-metrics div {
+  padding: 0 1rem;
+  border-left: 1px solid var(--line);
+}
+.plan-metrics dt {
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.plan-metrics dd {
+  font-size: clamp(1.45rem, 3.4cqi, 2.15rem);
+  letter-spacing: -0.04em;
+  font-weight: 500;
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
+}
+.plan-summary .plan-metrics div:nth-child(3),
+.plan-stack .plan-good {
+  color: var(--teal);
+}
+.plan-summary .plan-metrics div:nth-child(4),
+.plan-stack .plan-warn {
+  color: var(--amber);
+}
+.plan-grid {
+  max-width: 100%;
+  overflow: auto;
+  margin: 0.9rem 0;
+}
+.plan-grid table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.plan-grid td,
+.plan-grid th {
+  padding: 0.83rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+.plan-grid th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.plan-grid tr:has(input:checked),
+.plan-grid tbody tr:hover {
+  background: rgba(104, 212, 195, 0.07);
+}
+.plan-grid td:last-child {
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.plan-meter {
+  min-width: 5rem;
+  max-width: 10rem;
+}
+.plan-meter > div,
+.plan-track {
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--line);
+  height: 4px;
+  margin-top: 0.3rem;
+}
+.plan-track {
+  height: 0.55rem;
+  background: var(--amber);
+}
+.plan-meter span,
+.plan-track span {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+@media (max-width: 550px) {
+  .plan-form label {
+    flex-basis: 100%;
+  }
+  .plan-row .plan-grow {
+    flex-basis: 100%;
+  }
+  .plan-row a {
+    margin-inline-start: 0;
+  }
+  .plan-metrics div {
+    padding: 0 0.5rem;
+  }
+}
+
+.plan-stack .panel {
+  margin-bottom: 0;
+}
+.plan-stack .plan-between {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.plan-stack .plan-between h3 {
+  margin: 0;
+}
+.plan-stack label :is(input, select) {
+  color: var(--ink);
+}
+.plan-stack :is(.plan-form, h3, summary, .plan-row) + p {
+  margin-top: 0.8rem;
+}
+.plan-stack :is([id], button, input, select) {
+  scroll-margin-block-start: 6rem;
+}
+.plan-jump {
+  font-size: 0.94rem;
+  column-gap: 1.6rem;
+  padding-block: 0.2rem;
+}
+.plan-stack .plan-warn[role='alert'] {
+  padding: 0.7rem 0.9rem;
+  background: #3d2e22;
+  border-left: 3px solid var(--amber);
+}
+.plan-stack fieldset.plan-stack {
+  gap: 0.8rem;
+}
+.plan-stack fieldset.plan-stack p {
+  margin: 0;
+}
