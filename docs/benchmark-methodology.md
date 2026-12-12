@@ -23,7 +23,7 @@ Four strategies are compared on `balanced-01`, `shortage-01`, `closure-01`, and 
 | `urgency_greedy` | Critical-first greedy baseline |
 | `optimisation` | CP-SAT model in the optimisation document |
 
-The Phase 6 file is kept at `benchmark/results/historical/2026-12-12-v1.json`. The current file is a later run, not a replacement of that history. Gemini rows marked `excluded: rate_limit` are omitted from the accuracy denominator and are not scored as zero. A perfect duplicate score on the synthetic pairs is a measurement of that set, which uses the same place markers as the rule.
+The Phase 6 file is kept at `benchmark/results/historical/2026-12-12-v1.json`. The current allocation file is a later run, not a replacement of that history. Extraction scores live in two files and must not be averaged: the 43-completion file inside `benchmark/results/benchmarks.json`, and `benchmark/results/extraction-heldout-c08324f.json` for the extractor at that revision. `benchmark/results/duplicate-challenge-v1.json` is a separate 36-pair set. Gemini rows marked `excluded: rate_limit` are omitted from the accuracy denominator and are not scored as zero. A perfect duplicate score on the synthetic pairs is a measurement of that set, which uses the same place markers as the rule.
 
 Hard constraints are identical for all three:
 

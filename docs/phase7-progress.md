@@ -10,6 +10,10 @@
 - Isolated API demonstration on `toofan_phase7_demo.db`.
 - 63 pytest passes.
 
+## Closure
+
+PostgreSQL API traffic, overlapping writes, revision `0002_required_columns`, the objective-expression bound, and the challenge duplicate file are recorded. Gemini at `c08324f` is a separate file from the earlier 43-message score. The temporary database cluster was stopped.
+
 ## Pending
 
 - The 17 rate-limited held-out messages.

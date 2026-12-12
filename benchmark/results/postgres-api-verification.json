@@ -1,0 +1,117 @@
+{
+  "health": {
+    "status": "ok"
+  },
+  "ready": {
+    "http": 200,
+    "body": {
+      "status": "ready",
+      "checks": {
+        "database": "ok"
+      }
+    }
+  },
+  "public_has_raw_text": false,
+  "dashboard_verified": 90,
+  "dashboard_without_token": "unauthorized",
+  "structured": {
+    "http": 201,
+    "status": "needs_review",
+    "kits": 8,
+    "extractor": "Structured SMS parser, not a language model. A person must v"
+  },
+  "demand_unchanged_before_review": true,
+  "demand_after_verify": 98,
+  "duplicate_decision": {
+    "http": 200,
+    "status": "rejected_distinct"
+  },
+  "covered": {
+    "allocated": 88,
+    "status": "optimal",
+    "counterfactual_deltas": {
+      "add_one_vehicle": 10,
+      "add_five_capacity": 10,
+      "add_ten_kits": 0
+    },
+    "mutates": true,
+    "stock_unchanged": true,
+    "edge_unchanged": true
+  },
+  "explanation_proven_optimal": true,
+  "bottleneck_unmet": 10,
+  "certificate": {
+    "valid": true,
+    "violations": 0,
+    "kind": "independent_constraint_check"
+  },
+  "fleet_limited": {
+    "allocated": 12,
+    "deltas": {
+      "add_five_capacity": 5,
+      "add_one_vehicle": 4,
+      "add_ten_kits": 0
+    },
+    "add_one_vehicle_status": "optimal"
+  },
+  "inventory_limited": {
+    "allocated": 4,
+    "deltas": {
+      "add_ten_kits": 10,
+      "add_one_vehicle": 0,
+      "add_five_capacity": 0
+    }
+  },
+  "road_isolated": {
+    "allocated": 83,
+    "unreachable": 1,
+    "deltas": {
+      "reopen_closed_roads": 5,
+      "add_one_vehicle": 0,
+      "add_ten_kits": 0,
+      "add_five_capacity": 0
+    },
+    "live_edge_after_counterfactual": "closed"
+  },
+  "stale_approval": {
+    "http": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "Live inputs changed after this operational run. Create a new run before approval.",
+        "details": []
+      }
+    }
+  },
+  "approval": {
+    "first": "approved",
+    "repeat_http": 409
+  },
+  "audit_total": 26,
+  "benchmarks": {
+    "status": "available",
+    "strategies": [
+      "first_come_first_served",
+      "proportional",
+      "urgency_greedy",
+      "optimisation"
+    ]
+  },
+  "run_ids": {
+    "covered": "dd4bf5f5-cc40-49a6-a726-40a3aaff3413",
+    "fleet": "7663a6fe-98c9-4226-9928-6561f04380b9",
+    "stock": "c6e48514-b978-42d2-8e7f-e78564128a60",
+    "road": "b936879c-e4f0-444b-ab8e-7a8c81f31087"
+  },
+  "concurrent_approval_http": [
+    200,
+    409
+  ],
+  "concurrent_final_status": "approved",
+  "persistence_after_restart": {
+    "verified_kits": 98,
+    "approved_run_status": "approved",
+    "approved_run_allocated": 83,
+    "bridge_status": "closed"
+  }
+}

@@ -52,7 +52,7 @@ These reads use the stored snapshot. They do not call a language model and they 
 
 - `GET /api/v1/allocation-runs/{run_id}/explanation` — `villages`, `solver_status`, `proven_optimal`, `limitations`. Reasons are observations.
 - `GET /api/v1/allocation-runs/{run_id}/bottlenecks` — `resources`, `unmet_demand_kits`, `unreachable_villages`. A full warehouse is not proof that it is the only bottleneck.
-- `POST /api/v1/allocation-runs/{run_id}/counterfactuals` — three copied solves: `add_one_vehicle`, `add_ten_kits`, `add_five_capacity`. Each scenario has `allocated_kits_delta` and `mutates_operations: false`.
+- `POST /api/v1/allocation-runs/{run_id}/counterfactuals` — copied solves named `add_one_vehicle`, `add_ten_kits`, `add_five_capacity`, and `reopen_closed_roads` when the snapshot has a closed edge. Each scenario has `allocated_kits_delta` and `mutates_operations: false`. A delta of 0 is a measured result. HTTP 429 `busy` means this process is already at its solver or extraction cap. That cap is not shared across workers.
 - `GET /api/v1/allocation-runs/{run_id}/certificate` — `valid`, `violation_count`, `snapshot_sha256`, `certificate_kind`. This is an independent constraint check, not a formal proof. `proven_optimal` is true only when `solver_status` is `optimal`.
 - `GET /api/v1/verification-priorities` — `demand_implied` is false. `priority_band` is a contact-review score, not relief-allocation priority.
 

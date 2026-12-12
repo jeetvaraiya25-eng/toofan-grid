@@ -28,6 +28,13 @@ The API used for the demonstration listens on `http://127.0.0.1:8001` with datab
 
 There are 51 OpenAPI operations. Matching the count is not evidence that a behaviour is correct.
 
+## Closure evidence
+
+- PostgreSQL API log: `benchmark/results/postgres-api-verification.json`
+- Current extractor, separate from the earlier 43-message score: `benchmark/results/extraction-heldout-c08324f.json`
+- Duplicate challenge, not the 120-pair file: `benchmark/results/duplicate-challenge-v1.json`
+- Revision `0002_required_columns` tightens nulls that `0001_initial` left open. Compare a database stamped only at `0001_initial` before and after `alembic upgrade head`.
+
 ## Claims that need scrutiny
 
 1. Kit quantities are taken from the message text, not from the model's number. Check `backend/app/intelligence/extract.py`. A later edit stopped copying model rescue and medical categories. The stored extraction rows were scored before that edit, so one families message in the file is still labelled rescue.

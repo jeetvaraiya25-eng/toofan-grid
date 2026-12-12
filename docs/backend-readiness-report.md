@@ -1,6 +1,20 @@
 # Backend readiness report
 
-Checked on 12 December 2026 against the code and the stored benchmark file. A row is PASS only when this session executed the check.
+The closure check below replaces the incomplete rows from the earlier table. The earlier table remains as the record of the first Phase 7 and 8 pass.
+
+## Closure check
+
+| Item | Previous | What changed | Evidence | Remaining limit | Status |
+| --- | --- | --- | --- | --- | --- |
+| PostgreSQL API | PARTIAL, migrations only | Seeded `toofan_phase8` on port 54329 and served the API on port 8002 | Health, ready, dashboard, structured SMS, verify, duplicate decision, allocation, explanation, bottlenecks, certificate, counterfactuals, operational closure, stale approval 409, audit, benchmarks. Restart kept 98 verified kits and the approved run. | The cluster was stopped afterward. This is not a hosted database. | PASS |
+| Concurrency | NOT VERIFIED | Event row lock on PostgreSQL and immediate SQLite transactions | Two HTTP approvals of one run on PostgreSQL returned 200 and 409. SQLite tests overlapped inventory and road changes with approval and got 409. Same-report verify and conflicting duplicate decisions left one decision. Repeated webhook delivery stored one message. | The lock is per active event. Extra Uvicorn workers do not share the process-local solver cap. | PASS |
+| Objective bounds | Coefficient cap only | `expression_upper_bound` must stay at or below 2^62 | A 30-village critical instance stayed inside the bound. A one-vehicle enumeration matched CP-SAT. Timeout and feasible labels stay distinct from optimal. | The solver itself was not rewritten. | PASS |
+| Migrations | Explicit 0001 omitted nullability | Revision `0002_required_columns` | Fresh SQLite matches `create_all`. Fresh PostgreSQL matched `create_all` with 0 column, key, and index mismatches, including the partial active-event index. Downgrade to base and re-upgrade succeeded on `toofan_phase8_down`. | Already-stamped databases need `alembic upgrade head` to apply 0002. | PASS |
+| Security | Declared Content-Length only | Actual bytes are capped. Solver and inference slots are process-local. `pip-audit` reported no known vulnerabilities. | A 100001-byte body and a chunked body without a fitting Content-Length returned 413. Production still rejects `local-dev-token`. Public overview had no raw text. | The slot is not shared across workers. No distributed rate limiter. | PASS |
+| Gemini provenance | 43 completions mixed with a later code edit | Separate file `benchmark/results/extraction-heldout-c08324f.json` | Current code at `c08324f`: 23 Gemini `needs_review`, 16 deterministic fallback, 21 Gemini `extraction_failed`. Gemini-only field accuracy on those 23 was 23/23. People and families did not become kits. | The 21 failures did not keep their error strings. The run did not stop after the first fast failure. Romanised Odia and mixed had no Gemini completion in this file. | PARTIAL |
+| Duplicate challenge | Perfect score on marker-shaped pairs | `duplicate_challenge_v1`, 36 pairs, scored once | 10 true positives, 3 false positives, 19 true negatives, 4 false negatives. Precision 0.7692, recall 0.7143, F1 0.7407. | Not general duplicate detection. Below an 85% target. | PARTIAL |
+| Counterfactuals | Deltas were 0 on a covered seed | Shortage cases on the PostgreSQL API | Extra vehicle +10 and +4 kits. Extra stock +10 kits when inventory was 4. Reopening closed roads +5 kits. Extra stock did nothing when the fleet was the limit. Live stock and the closed edge stayed unchanged. | Results are in `benchmark/results/postgres-api-verification.json`. | PASS |
+| Tests and contract | 63 tests, 51 operations | 12 closure tests | `pytest -q` reported 75 passed. OpenAPI still lists 51 operations. | Count is not completeness. | PASS |
 
 | Item | Result | Evidence |
 | --- | --- | --- |
