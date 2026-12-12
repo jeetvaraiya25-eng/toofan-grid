@@ -1,6 +1,6 @@
 # Frontend handoff
 
-**Status: specification for Claude. The frontend is not started.** The backend simulator, review, duplicate decision, and allocation routes are implemented. Twilio and Featherless are not confirmed live integrations. Cursor does not add pages, components, or TypeScript types under `frontend/`. Generate client types from [openapi.yaml](openapi.yaml). If this note and the OpenAPI file disagree, the OpenAPI file is the payload source of truth and both documents should be corrected together.
+**Status: specification for Claude. The frontend is not started.** Read [frontend-integration-guide.md](frontend-integration-guide.md) with this file. The backend simulator, review, duplicate decision, allocation, comparison, and stored benchmark routes are implemented. Gemini can extract when configured. Twilio and Featherless are not confirmed live inbound or completion integrations. Cursor does not add pages, components, or TypeScript types under `frontend/`. Generate client types from [openapi.yaml](openapi.yaml). If this note and the OpenAPI file disagree, the OpenAPI file is the payload source of truth and both documents should be corrected together.
 
 Visual design, colour, and component styling are Claude's choices. This note only fixes information architecture, the data each page needs, and the states that must stay honest.
 

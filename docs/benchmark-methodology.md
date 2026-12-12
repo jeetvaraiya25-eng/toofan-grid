@@ -1,6 +1,6 @@
 # Benchmark methodology
 
-**Status: specified, not run.** `benchmark/datasets/`, `benchmark/scenarios/`, `benchmark/scripts/`, and `benchmark/results/` contain no scenarios and no outputs. The API must return `status: not_run` until a script writes a real result. This document defines inputs and metrics. It does not publish scores.
+**Status: a synthetic run has been stored by `benchmark/run_benchmarks.py`.** The API returns that file. It returns `not_run` when the file is absent. This document defines inputs and metrics. Scores in `benchmark/results/benchmarks.json` come from that script, not from this prose.
 
 Every scenario below is synthetic. None of them is a validation against a real Odisha cyclone, a real SMS corpus, or a real warehouse ledger. Demo geography used later must be labelled `demonstration`.
 
@@ -143,7 +143,7 @@ The extractor under test is the same structured-extraction client the product us
 
 ### duplicates-01
 
-Seed `1105`. Ten synthetic pairs will be labelled in the fixture: five `same` and five `distinct`. The suggester under test is the MVP rule: same village, neither report rejected, arrival times within 6 hours. The score is not used as a second threshold in the benchmark. A pair the rule emits is a positive prediction.
+Seed `1105`. Ten synthetic pairs will be labelled in the fixture: five `same` and five `distinct`. The suggester under test requires the same village and arrival within 6 hours, and then either normalised token overlap of at least 0.34 or a quantity score of at least 0.75. Token overlap is lexical Jaccard after case-folding and Indic digit folding. It is not a multilingual embedding. A pair the rule emits is a positive prediction. Identical quantities from two households can still be suggested. They are not merged until a person confirms.
 
 | Quantity | Meaning |
 | --- | --- |

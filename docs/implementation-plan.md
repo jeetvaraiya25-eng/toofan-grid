@@ -27,7 +27,11 @@ Also done: warehouse inventory and fleet updates, CP-SAT allocation, road and in
 
 Also done: labelled SMS simulator, Twilio signature webhook (not a verified inbound SMS), human review, duplicate suggestions, and the Featherless client shell. Exotel stays unavailable. No live model extraction has been run.
 
-Not done yet: a received carrier SMS, a configured Featherless model call, benchmark runner, deployment.
+Also done: Gemini extraction when configured, stored synthetic benchmarks, and benchmark read APIs. Featherless remains an explicit alternative and is not called after a Gemini failure.
+
+The initial Alembic revision builds the schema with SQLAlchemy `create_all` so SQLite and PostgreSQL can each keep their partial unique indexes. Existing local databases are already stamped `0001_initial`. Automated tests upgrade a fresh SQLite file. A local `psql` client is installed, and `pg_isready` found no server, so PostgreSQL runtime was not verified.
+
+Not done yet: a received carrier SMS, a funded Featherless completion, PostgreSQL runtime verification, deployment.
 
 ## Remaining P0
 

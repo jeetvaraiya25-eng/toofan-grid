@@ -10,7 +10,7 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 **Under development.** The shared contract is written. The backend serves reads, allocation, disruptions, approval, and audit locally on port 8001.
 
-Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a Twilio webhook adapter, human review, and duplicate suggestions.
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a Twilio webhook adapter, human review, duplicate suggestions, Gemini extraction, and stored synthetic benchmark reads.
 
 The following are **not** implemented:
 
@@ -104,7 +104,7 @@ Package directories contain `__init__.py` files so later imports have a stable h
 
 Planned external services are listed as empty placeholders in [.env.example](.env.example). Copy it to `.env` when a later stage needs local secrets. `.env` is gitignored. `.env.example` is tracked and must remain free of real credentials.
 
-Twilio and Exotel are not selected. Featherless is not connected. No database URL in the example file is live.
+Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Twilio is not a verified inbound channel for Indian mobiles. Exotel is not configured. Gemini is the primary extractor when `AI_PROVIDER=gemini` and a key are set. Featherless is used only when `AI_PROVIDER=featherless`. No database URL in the example file is live.
 
 When messaging work starts, local development and tests must keep working if Twilio, Exotel, Featherless, or a hosted database is unavailable. The SMS simulator used for that path must be clearly labelled and must not be described as a carrier integration.
 
@@ -136,6 +136,14 @@ curl http://127.0.0.1:8001/health
 curl http://127.0.0.1:8001/docs
 curl -H "Authorization: Bearer local-dev-token" http://127.0.0.1:8001/api/v1/dashboard/summary
 ```
+
+From the repository root, after the backend environment can see `.env`:
+
+```bash
+backend/.venv/bin/python benchmark/run_benchmarks.py
+```
+
+Libraries used for the running backend include FastAPI (MIT), SQLAlchemy (MIT), Alembic (MIT), Pydantic (MIT), OR-Tools (Apache-2.0), NetworkX (BSD-3-Clause), and google-genai (Apache-2.0). The demonstration data is synthetic. It is not a validation against a real cyclone.
 
 Swagger is at `http://127.0.0.1:8001/docs`. Port 8000 is left free because another local application uses it. The seed prints `seeded` the first time and `already_seeded` after that. It does not replace an existing event. `.venv` and `toofan_dev.db` are gitignored.
 

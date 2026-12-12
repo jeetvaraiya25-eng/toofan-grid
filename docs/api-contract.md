@@ -103,7 +103,7 @@ Public responses, audit payloads, and logs must not contain phone numbers, raw S
 
 ### Illustrative numbers
 
-JSON examples that contain Ratna, Kharod, Belpada, 14 allocated kits, or objective `3267` are the hand-worked instance from [optimization-model.md](optimization-model.md). They show the response shape. `solver_runtime_ms` is 0 in that illustration because nobody timed it. They are not stored runs and not benchmark results. Benchmark examples in this contract are only the `not_run` body.
+JSON examples that contain Ratna, Kharod, Belpada, 14 allocated kits, or objective `3267` are the hand-worked instance from [optimization-model.md](optimization-model.md). They show the response shape. `solver_runtime_ms` is 0 in that illustration because nobody timed it. They are not stored runs and not benchmark results. Benchmark examples in this contract show the `not_run` body. After `benchmark/run_benchmarks.py` writes a file, the same routes return `available` and the stored records. A missing file stays `not_run`.
 
 ## Shared enumerations
 
@@ -212,6 +212,7 @@ Auth: operator.
   "disaster_event": null,
   "messages_received": 0,
   "reports_needs_review": 0,
+  "reports_extraction_failed": 0,
   "duplicate_candidates_open": 0,
   "verification_required_count": 0,
   "verified_kit_demand": 0,
@@ -221,7 +222,7 @@ Auth: operator.
 }
 ```
 
-`disaster_event` uses the event object from the active-event route when one exists. Counts are 0 and `disaster_event` is null when none is active. That is the empty dashboard, not a fabricated operational summary.
+`disaster_event` uses the event object from the active-event route when one exists. Counts are 0 and `disaster_event` is null when none is active. That is the empty dashboard, not a fabricated operational summary. `reports_needs_review` counts `needs_review` only. `reports_extraction_failed` counts stored extraction failures. Neither count is verified demand.
 
 ### GET /api/v1/disaster-events/active
 
