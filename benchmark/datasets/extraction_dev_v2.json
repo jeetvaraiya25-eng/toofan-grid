@@ -1,0 +1,44 @@
+[
+  {
+    "language": "english",
+    "text": "Synthetic Marshaghai needs 9 relief kits.",
+    "village": "Synthetic Marshaghai",
+    "kits": 9,
+    "categories": [
+      "relief_kit"
+    ],
+    "safety": "unknown",
+    "urgency": "unknown"
+  },
+  {
+    "language": "hindi",
+    "text": "Synthetic Chandpur को 3 relief kits चाहिए।",
+    "village": "Synthetic Chandpur",
+    "kits": 3,
+    "categories": [
+      "relief_kit"
+    ],
+    "safety": "unknown",
+    "urgency": "unknown"
+  },
+  {
+    "language": "odia",
+    "text": "Synthetic Marshaghai ସୁରକ୍ଷିତ।",
+    "village": "Synthetic Marshaghai",
+    "kits": 0,
+    "categories": [],
+    "safety": "safe",
+    "urgency": "unknown"
+  },
+  {
+    "language": "romanised_odia",
+    "text": "Synthetic Chandpur re 5 jana atakijaichhanti.",
+    "village": "Synthetic Chandpur",
+    "kits": 0,
+    "categories": [
+      "rescue"
+    ],
+    "safety": "unknown",
+    "urgency": "unknown"
+  }
+]

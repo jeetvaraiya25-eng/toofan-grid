@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database.models import AuditEvent, DemandRecord, DuplicateCandidate, ExtractedReport, Incident, Village
 from app.errors import ApiError
-from app.intelligence.duplicates import confirm_candidate, recompute_incident, suggest_for_report
+from app.intelligence.duplicates import DuplicateConflict, confirm_candidate, recompute_incident, suggest_for_report
 from app.schemas.messages import DuplicateDecisionRequest, ReviewRequest
 from app.services.contacts import refresh_village
 from app.services.planning import require_active
@@ -167,7 +167,10 @@ def decide_duplicate(db: Session, candidate_id: UUID, body: DuplicateDecisionReq
         raise ApiError(409, "conflict", "This duplicate suggestion already has a decision.")
     now = datetime.now(timezone.utc)
     if body.decision == "confirm_same":
-        confirm_candidate(db, candidate)
+        try:
+            confirm_candidate(db, candidate)
+        except DuplicateConflict as exc:
+            raise ApiError(409, "conflict", str(exc)) from exc
         candidate.status = "confirmed_same"
         event_type = "duplicate_confirmed"
         summary = "Official confirmed one incident. Verified kit demand uses the maximum, not the sum."

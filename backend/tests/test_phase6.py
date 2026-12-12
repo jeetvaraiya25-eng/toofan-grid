@@ -55,7 +55,7 @@ def test_duplicate_suggestion_rejects_unrelated_text_and_keeps_households_unmerg
         "household A needs 20 relief kits",
         "household B needs 20 relief kits",
     )
-    assert same_quantity is True
+    assert same_quantity is False
     assert score == 1.0
 
 

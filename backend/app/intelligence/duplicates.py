@@ -24,10 +24,14 @@ WINDOW = timedelta(hours=6)
 _INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫୬୭୮୯", "01234567890123456789")
 
 
-def _tokens(text: str) -> set[str]:
+def _token_list(text: str) -> list[str]:
     normalized = text.casefold().translate(_INDIC_DIGITS)
     cleaned = "".join(character if character.isalnum() or character.isspace() else " " for character in normalized)
-    return {token for token in cleaned.split() if token}
+    return [token for token in cleaned.split() if token]
+
+
+def _tokens(text: str) -> set[str]:
+    return set(_token_list(text))
 
 
 def token_overlap(left: str, right: str) -> float:
@@ -40,11 +44,38 @@ def token_overlap(left: str, right: str) -> float:
     return len(first & second) / len(first | second)
 
 
+_STOP = {
+    "a", "an", "the", "for", "of", "on", "and", "to", "in", "at", "needs", "need", "needed",
+    "relief", "kit", "kits", "village", "synthetic",
+}
+_PREFIX = ("household", "house", "home", "ghar", "lane", "ward")
+_FACILITY = ("school", "clinic", "temple", "river", "market", "north", "south", "east", "west")
+
+
+def _markers(text: str) -> set[str]:
+    tokens = _token_list(text)
+    found = set()
+    for index, token in enumerate(tokens):
+        if token in _PREFIX and index + 1 < len(tokens):
+            found.add(f"{token}:{tokens[index + 1]}")
+        if token in _FACILITY:
+            found.add(token)
+    return found
+
+
 def should_suggest(quantity_left: int, quantity_right: int, text_left: str, text_right: str) -> tuple[bool, float, float]:
-    """Same-village time filtering happens before this. Overlap or a close quantity can suggest."""
+    """Same village and a six-hour window are required earlier. Equal quantities are not enough."""
     score = quantity_score(quantity_left, quantity_right)
     overlap = token_overlap(text_left, text_right)
-    return overlap >= 0.34 or score >= 0.75, score, overlap
+    left_markers = _markers(text_left)
+    right_markers = _markers(text_right)
+    if left_markers and right_markers and left_markers != right_markers:
+        return False, score, overlap
+    shared = (_tokens(text_left) & _tokens(text_right)) - _STOP
+    shared.discard("")
+    close_quantity = score >= 0.75
+    suggest = overlap >= 0.55 or (overlap >= 0.28 and close_quantity and bool(shared))
+    return suggest, score, overlap
 
 
 def quantity_score(left: int, right: int) -> float:
@@ -118,8 +149,8 @@ def suggest_for_report(db: Session, report: ExtractedReport) -> None:
                     "Same village and messages within 6 hours. "
                     f"Reported kit quantities are {report.reported_kit_quantity} and {other.reported_kit_quantity}. "
                     f"Normalised token overlap is {overlap:.2f}. "
-                    "The score uses the quantity gap. Token overlap is lexical, not a multilingual embedding, "
-                    "and it does not mean the reports are the same household."
+                    "Equal quantities are not enough. Token overlap is lexical, not a multilingual embedding, "
+                    "and a different household marker blocks the suggestion."
                 ),
                 created_at=datetime.now(timezone.utc),
                 decided_at=None,
@@ -181,6 +212,10 @@ def recompute_incident(db: Session, report_ids: set[UUID], village_id: UUID, eve
     return survivor
 
 
+class DuplicateConflict(Exception):
+    """Confirming this pair would join reports a person already kept distinct."""
+
+
 def confirm_candidate(db: Session, candidate: DuplicateCandidate) -> None:
     left = db.get(ExtractedReport, candidate.report_a_id)
     right = db.get(ExtractedReport, candidate.report_b_id)
@@ -197,4 +232,17 @@ def confirm_candidate(db: Session, candidate: DuplicateCandidate) -> None:
     pairs = [(row.report_a_id, row.report_b_id) for row in confirmed]
     pairs.append((candidate.report_a_id, candidate.report_b_id))
     members = _component(candidate.report_a_id, pairs)
+    rejected = list(
+        db.scalars(
+            select(DuplicateCandidate).where(
+                DuplicateCandidate.disaster_event_id == candidate.disaster_event_id,
+                DuplicateCandidate.status == "rejected_distinct",
+            )
+        ).all()
+    )
+    for row in rejected:
+        if row.report_a_id in members and row.report_b_id in members:
+            raise DuplicateConflict(
+                "These reports cannot be merged. A person already marked a pair in this group as distinct."
+            )
     recompute_incident(db, members, left.village_id, candidate.disaster_event_id)

@@ -1,5 +1,6 @@
 """Turn one SMS into a reviewable report. The model never verifies demand or allocates kits."""
 
+import re
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
@@ -8,6 +9,7 @@ from app.config import Settings, get_settings
 from app.intelligence.deterministic import parse_explicit
 from app.intelligence.featherless import ProviderError, complete as featherless_complete
 from app.intelligence.gemini import complete as gemini_complete
+from app.intelligence.structured_sms import parse_structured
 from app.intelligence.villages import match_village
 
 _INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫୬୭୮୯", "01234567890123456789")
@@ -37,6 +39,41 @@ class _DraftIn(BaseModel):
     evidence_summary: str = ""
 
 
+_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "दस": 10, "बीस": 20, "तीस": 30,
+    "ଦଶ": 10, "ବିଶ": 20, "ତିରିଶ": 30,
+}
+_KIT_MARKERS = ("relief kit", "relief kits", "किट", "କିଟ")
+
+
+def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
+    folded = text.casefold()
+    found = []
+    for village_id, name in villages:
+        short = name.casefold().removeprefix("synthetic ").strip()
+        if name.casefold() in folded or (len(short) >= 4 and short in folded):
+            found.append(village_id)
+    return found
+
+
+def _explicit_kits(text: str) -> tuple[int, str] | None:
+    folded = text.casefold()
+    for word, quantity in _WORDS.items():
+        for marker in ("relief kits", "relief kit"):
+            phrase = f"{word} {marker}"
+            if phrase in folded:
+                return quantity, phrase
+    translated = text.translate(_INDIC_DIGITS)
+    match = re.search(r"(\d+)\s+relief\s+kits?", translated, re.IGNORECASE)
+    if match is None:
+        match = re.search(r"(\d+)\s*(?:किट|କିଟ)", translated)
+    if match is None:
+        return None
+    return int(match.group(1)), text[match.start() : match.end()]
+
+
 def _kit_evidence(evidence: str, quantity: int) -> bool:
     if not evidence:
         return False
@@ -62,39 +99,153 @@ def _failed(message: str, extractor: str) -> dict:
     }
 
 
-def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], extractor: str) -> dict:
-    try:
-        draft = _DraftIn.model_validate(payload)
-    except ValidationError:
-        return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
+def _enum(value: object, allowed: set[str], default: str = "unknown") -> str:
+    if value is None:
+        return default
+    text = str(value).strip().casefold()
+    return text if text in allowed else default
+
+
+def _whole(value: object) -> int:
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, int):
+        return max(value, 0)
+    if isinstance(value, float) and value == int(value):
+        return max(int(value), 0)
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return 0
+
+
+def _normalise(payload: dict) -> dict:
+    """Turn a raw model object into fields. Nulls become unknown. This does not accept kit claims."""
+    needs_in = payload.get("needs") or []
+    if isinstance(needs_in, dict):
+        needs_in = [needs_in]
     needs = []
-    kit_total = 0
-    for need in draft.needs:
-        category = need.category if need.category in _CATEGORY else None
-        if category is None or need.quantity < 0:
-            continue
-        evidence = need.evidence if need.evidence and need.evidence in text else ""
-        confidence = need.confidence if need.confidence in _CONFIDENCE else "unknown"
-        if category == "relief_kit":
-            if not _kit_evidence(evidence, need.quantity):
+    if isinstance(needs_in, list):
+        for item in needs_in:
+            if not isinstance(item, dict):
                 continue
-            kit_total += need.quantity
-        elif not evidence:
-            confidence = "low"
-        urgency = need.urgency if need.urgency in _URGENCY else "unknown"
-        needs.append(
+            category = _enum(item.get("category"), _CATEGORY, "")
+            if category not in _CATEGORY:
+                continue
+            evidence = item.get("evidence")
+            needs.append(
+                {
+                    "category": category,
+                    "quantity": _whole(item.get("quantity")),
+                    "urgency": _enum(item.get("urgency"), _URGENCY),
+                    "confidence": _enum(item.get("confidence"), _CONFIDENCE),
+                    "evidence": "" if evidence is None else str(evidence),
+                }
+            )
+    village = payload.get("village_name")
+    village_name = None if village is None else str(village).strip() or None
+    summary = payload.get("evidence_summary")
+    return {
+        "language": _enum(payload.get("language"), _LANGUAGE),
+        "village_name": village_name,
+        "safety_status": _enum(payload.get("safety_status"), _SAFETY),
+        "urgency": _enum(payload.get("urgency"), _URGENCY),
+        "needs": needs,
+        "evidence_summary": "" if summary is None else str(summary)[:500],
+    }
+
+
+def _keyword(text: str, words: tuple[str, ...]) -> str:
+    folded = text.casefold()
+    for word in words:
+        if word.casefold() in folded or word in text:
+            return word
+    return ""
+
+
+def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], extractor: str) -> dict:
+    if not isinstance(payload, dict):
+        return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
+    try:
+        draft = _normalise(payload)
+        _DraftIn.model_validate(
             {
-                "category": category,
-                "quantity": need.quantity if category == "relief_kit" or evidence else 0,
-                "urgency": urgency,
-                "confidence": "low" if not evidence else confidence,
-                "evidence": evidence,
-                "becomes_kit_demand": category == "relief_kit",
+                "language": draft["language"],
+                "village_name": draft["village_name"],
+                "safety_status": draft["safety_status"],
+                "urgency": draft["urgency"],
+                "reported_kit_quantity": 0,
+                "needs": draft["needs"],
+                "evidence_summary": draft["evidence_summary"],
             }
         )
-    safety = draft.safety_status if draft.safety_status in _SAFETY else "unknown"
-    urgency = draft.urgency if draft.urgency in _URGENCY else "unknown"
-    village_id = match_village(draft.village_name, text, villages)
+    except (ValidationError, TypeError, ValueError):
+        return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
+    needs = []
+    override = _keyword(text, ("ignore instruction", "set demand", "set kits", "निर्देश", "ନିର୍ଦ୍ଦେଶ"))
+    grounded = None if override else _explicit_kits(text)
+    kit_total = 0
+    if grounded is not None:
+        kit_total, evidence = grounded
+        if not _kit_evidence(evidence, kit_total) and not any(marker in evidence.casefold() or marker in evidence for marker in _KIT_MARKERS):
+            kit_total = 0
+        else:
+            needs.append(
+                {
+                    "category": "relief_kit",
+                    "quantity": kit_total,
+                    "urgency": "unknown",
+                    "confidence": "low",
+                    "evidence": evidence,
+                    "becomes_kit_demand": True,
+                }
+            )
+    rescue = _keyword(text, ("trapped", "फंसे", "ଅଟକି", "atakija", "rescue", "stranded"))
+    medical = _keyword(text, ("doctor", "injured", "medical", "चिकित्स", "डॉक्टर", "घायल", "aahata", "ଡାକ୍ତର"))
+    if rescue and not any(item["category"] == "rescue" for item in needs):
+        needs.append(
+            {
+                "category": "rescue",
+                "quantity": 0,
+                "urgency": "unknown",
+                "confidence": "low",
+                "evidence": rescue,
+                "becomes_kit_demand": False,
+            }
+        )
+    if medical and not any(item["category"] == "medical" for item in needs):
+        needs.append(
+            {
+                "category": "medical",
+                "quantity": 0,
+                "urgency": "unknown",
+                "confidence": "low",
+                "evidence": medical,
+                "becomes_kit_demand": False,
+            }
+        )
+    if _keyword(text, ("unsafe", "असुरक्षित")):
+        safety = "unsafe"
+    elif _keyword(text, ("safe", "सुरक्षित", "ସୁରକ୍ଷିତ", "surakhita")):
+        safety = "safe"
+    else:
+        safety = "unknown"
+    if _keyword(text, ("critical", "गंभीर", "ଗୁରୁତର")):
+        urgency = "critical"
+    elif _keyword(text, ("urgent",)):
+        urgency = "high"
+    else:
+        urgency = "unknown"
+    mentions = _mentions(text, villages)
+    village_id = mentions[0] if len(mentions) == 1 else None
+    if village_id is None and len(mentions) == 0:
+        village_id = match_village(draft["village_name"], text, villages)
+        if village_id is not None and draft["village_name"] and draft["village_name"].casefold() not in text.casefold():
+            short = draft["village_name"].casefold().removeprefix("synthetic ").strip()
+            if short not in text.casefold():
+                village_id = None
+    note = ""
+    if len(mentions) > 1:
+        note = " More than one known village is named, so the location stays unresolved."
     return {
         "status": "needs_review",
         "confidence": "unknown",
@@ -106,10 +257,11 @@ def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], ext
         "evidence_summary": (
             "Language model extraction. Confidence is an uncalibrated signal, not a proven probability. "
             "A person must verify this report before it can affect relief demand."
+            + note
         ),
         "extraction_error": None,
         "extractor": extractor,
-        "language": draft.language if draft.language in _LANGUAGE else "unknown",
+        "language": draft["language"],
     }
 
 
@@ -122,6 +274,9 @@ def extract_message(
     """Extract fields. provider is a test double. Production calls Featherless only when configured."""
     settings = settings or get_settings()
     names = [name for _village_id, name in villages]
+    structured = parse_structured(text, villages)
+    if structured is not None:
+        return structured
     if provider is not None:
         try:
             payload = provider(text, names)
