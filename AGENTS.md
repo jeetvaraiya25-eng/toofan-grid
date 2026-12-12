@@ -21,11 +21,11 @@ The repository is under development. The foundation commit adds structure and do
 | Owner | Scope |
 | --- | --- |
 | Cursor | Backend, database, APIs, AI integration, SMS integration, mathematical optimisation, routing, testing, benchmarking, GitHub, documentation, deployment |
-| Claude | Frontend development and frontend API integration only |
+| Codex | Frontend development and frontend API integration only |
 
 Both follow `docs/api-contract.md` and `docs/openapi.yaml`. The OpenAPI file is the machine-readable source of truth. If the two disagree, fix both in the same change. Do not invent a private API. Frontend and backend may proceed in parallel against this contract.
 
-**Do not modify files under `frontend/` without explicit permission from the user.** Creating the original `frontend/.gitkeep` was requested for the foundation. Later frontend work belongs to Claude unless the user explicitly asks Cursor to change it.
+**Do not modify files under `frontend/` without explicit permission from the user.** Creating the original `frontend/.gitkeep` was requested for the foundation. Later frontend work belongs to Codex unless the user explicitly asks Cursor to change it.
 
 ## Non-negotiable engineering requirements
 
@@ -106,4 +106,4 @@ If `git config` does not match this identity, stop and ask. Do not commit under 
 
 ## Current status
 
-The specification is written. The backend foundation adds FastAPI, SQLAlchemy models, an Alembic migration, a synthetic seed, and the Phase 3 read endpoints. Phase 4 adds OR-Tools CP-SAT allocation, NetworkX routing, warehouse updates, disruptions, revisions, comparisons, approval, and audit history. Phase 5 adds the labelled SMS simulator, a Twilio webhook that stays closed without credentials, human review, duplicate suggestions, and a Featherless client. Phase 6 adds Gemini extraction with `gemini-3.5-flash-lite` when `AI_PROVIDER=gemini` and a key are set, stored synthetic benchmarks, and benchmark read APIs. Featherless remains selectable and is not called when Gemini fails. A live carrier SMS, a funded Featherless completion, deployment, and the frontend are not verified. Gemini extraction was exercised on a 12-message synthetic set; that is not production accuracy. Update this section when a later stage changes that fact, without deleting the rules above.
+The specification is written. The backend foundation adds FastAPI, SQLAlchemy models, an Alembic migration, a synthetic seed, and the Phase 3 read endpoints. Phase 4 adds OR-Tools CP-SAT allocation, NetworkX routing, warehouse updates, disruptions, revisions, comparisons, approval, and audit history. Phase 5 adds the labelled SMS simulator, a Twilio webhook that stays closed without credentials, human review, duplicate suggestions, and a Featherless client. Phase 6 adds Gemini extraction with `gemini-3.5-flash-lite` when `AI_PROVIDER=gemini` and a key are set, stored synthetic benchmarks, and benchmark read APIs. Phase 7 grounds kit quantities in the message text, adds a structured SMS parser, rejects equal quantities as duplicate proof, uses an explicit Alembic revision, and adds allocation explanations, certificates, bottlenecks, counterfactuals, and verification priority. Featherless remains selectable and is not called when Gemini fails. A live carrier SMS, a funded Featherless completion, deployment, and the frontend are not verified. Extraction scores are synthetic and are not production accuracy. The frontend handoff is for Codex. Update this section when a later stage changes that fact, without deleting the rules above.

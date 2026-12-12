@@ -14,13 +14,16 @@ The hand-worked Ratna / Kharod / Belpada instance is a unit-test fixture for the
 
 ## Shared rules for allocation strategies
 
-Three strategies are compared on `balanced-01`, `shortage-01`, and `closure-01`:
+Four strategies are compared on `balanced-01`, `shortage-01`, `closure-01`, and the 50-scenario suite:
 
 | Strategy id | Role |
 | --- | --- |
 | `first_come_first_served` | Baseline |
-| `proportional` | Baseline |
+| `proportional` | Capacity-aware Hamilton baseline |
+| `urgency_greedy` | Critical-first greedy baseline |
 | `optimisation` | CP-SAT model in the optimisation document |
+
+The Phase 6 file is kept at `benchmark/results/historical/2026-12-12-v1.json`. The current file is a later run, not a replacement of that history. Gemini rows marked `excluded: rate_limit` are omitted from the accuracy denominator and are not scored as zero. A perfect duplicate score on the synthetic pairs is a measurement of that set, which uses the same place markers as the rule.
 
 Hard constraints are identical for all three:
 

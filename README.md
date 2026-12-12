@@ -10,18 +10,19 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 **Under development.** The shared contract is written. The backend serves reads, allocation, disruptions, approval, and audit locally on port 8001.
 
-Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a Twilio webhook adapter, human review, duplicate suggestions, Gemini extraction, and stored synthetic benchmark reads.
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an explicit Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a structured SMS parser, a Twilio webhook adapter, human review, duplicate suggestions, Gemini extraction, allocation explanations, bottleneck notes, counterfactual solves, solution certificates, verification priority, and stored synthetic benchmark reads.
 
-The following are **not** implemented:
+The following are **not** implemented or **not** verified:
 
 - Next.js control room or any other frontend
 - A verified live inbound SMS from a phone
-- A confirmed Featherless extraction in this environment (no API key is configured)
+- A confirmed Featherless completion (an earlier call returned HTTP 402; it was not purchased or retried)
 - Exotel, because its inbound payload is not verified
-- Benchmark datasets, scripts, or results
+- PostgreSQL as the running API database (a temporary local cluster passed migration checks, then was stopped)
+- The remaining 17 held-out Gemini messages, which hit a rate limit
 - Deployment to Vercel, Render, Railway, or any other host
 
-No external service has been configured. No benchmark number in this repository exists, because no benchmark has been run. The seed is a labelled synthetic scenario. Nothing here should be treated as a working disaster-response system.
+Stored benchmark numbers come from `benchmark/run_benchmarks.py`. They are synthetic. The seed is a labelled synthetic scenario. Nothing here should be treated as a working disaster-response system.
 
 ## Intended architecture
 
@@ -66,7 +67,7 @@ Backend runtime dependencies are listed in `backend/requirements.txt` and instal
 | Tests and benchmarks | pytest, pandas, NumPy, seeded scenarios |
 | Hosting (later) | Vercel for the frontend. Render or Railway for the backend, subject to availability |
 
-Frontend and backend are developed in parallel against [docs/openapi.yaml](docs/openapi.yaml). Cursor owns backend, data, APIs, messaging, extraction, optimisation, routing, tests, benchmarks, documentation, GitHub, and deployment. Claude owns the frontend and frontend API integration. Frontend files are not changed without explicit permission.
+Frontend and backend are developed in parallel against [docs/openapi.yaml](docs/openapi.yaml). Cursor owns backend, data, APIs, messaging, extraction, optimisation, routing, tests, benchmarks, documentation, GitHub, and deployment. Codex owns the frontend and frontend API integration. Frontend files are not changed without explicit permission.
 
 ## Repository layout
 

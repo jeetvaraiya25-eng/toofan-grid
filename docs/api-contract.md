@@ -1163,6 +1163,20 @@ Auth: operator. Query: `event_type`, `allocation_run_id`, `occurred_from`, `occu
 
 This sample is a shape for the audit page. It does not mean a run was approved in this repository.
 
+## Allocation intelligence
+
+These operations read a stored run. They do not call a language model. Counterfactuals solve a copy and set `mutates_operations` to false.
+
+- `GET /api/v1/allocation-runs/{run_id}/explanation`
+- `GET /api/v1/allocation-runs/{run_id}/bottlenecks`
+- `POST /api/v1/allocation-runs/{run_id}/counterfactuals`
+- `GET /api/v1/allocation-runs/{run_id}/certificate`
+- `GET /api/v1/verification-priorities`
+
+`proven_optimal` is true only for solver status `optimal`. The certificate kind is `independent_constraint_check`. Verification priority has `demand_implied: false`.
+
+Strategy ids are `first_come_first_served`, `proportional`, `urgency_greedy`, and `optimisation`.
+
 ## Implementation
 
-Nothing in this contract is served yet. Building a route is a later phase.
+The FastAPI process on port 8001 serves the operations listed in `docs/openapi.yaml`. The OpenAPI file is the field-level source. This prose is the operational reading of that file.

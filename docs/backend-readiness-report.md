@@ -1,0 +1,57 @@
+# Backend readiness report
+
+Checked on 12 December 2026 against the code and the stored benchmark file. A row is PASS only when this session executed the check.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| Core API functionality | PASS | `pytest -q` reported 63 passed. An isolated API on `toofan_phase7_demo.db` returned dashboard, allocation, revision, approval, and audit responses. |
+| Gemini extraction reliability | PARTIAL | 43 of 60 held-out calls returned `needs_review`. 17 returned a Gemini rate limit. Schema-valid rate on completed calls is 43/43. On all 60 attempts it is 43/60. |
+| Hindi extraction | PARTIAL | 12 of 12 Hindi messages in the completed slice matched village, kits, safety, and category. The full Hindi list was inside the 43. |
+| Odia extraction | PARTIAL | 8 of 12 Odia messages completed and matched those fields. 4 were rate-limited. |
+| Romanised Odia extraction | PARTIAL | 5 of 12 completed and matched. 7 were rate-limited. |
+| Structured SMS fallback | PASS | `HELP`, `SAFE`, and `MEDICAL` lines on the demo API were `needs_review` with extractor text that says the parser is not a language model. Medical people stayed out of kits. A trailing free-text field was `extraction_failed`. |
+| Human verification | PASS | Unverified messages left verified demand at 90. A complete verify call raised it to 98. A verify call missing village, safety, and urgency returned 422. |
+| Duplicate detection | PARTIAL | Held-out synthetic pairs: 50 true positives, 0 false positives, 70 true negatives, 0 false negatives, n=120. The pairs use the same place markers as the rule, so this is not general duplicate detection. |
+| Verified demand integrity | PASS | Confirming the Alandpur pair and then verifying the second report left demand at 104, the maximum, not 110. |
+| Mathematical correctness | PASS | The CP-SAT model was not rewritten. Suite optimisation status was `optimal` on 50/50 with 0 constraint violations. The independent certificate on the demo run was `valid` with 0 violations. |
+| Objective bounds | PASS | The existing coefficient guard remains. `proven_optimal` is set only for status `optimal`. |
+| Routing correctness | PASS | A simulated closure left the operational edge `open` and produced a child run. |
+| Disruption isolation | PASS | Warehouse stock was unchanged after an inventory simulation. |
+| Historical immutability | PASS | The approved run still reported 90 allocated kits after later demand changes. Phase 6 results remain in `benchmark/results/historical/2026-12-12-v1.json`. |
+| Approval safety | PASS | The second approval of the same run returned 409. `approval_means_delivery` is false. |
+| PostgreSQL runtime | PARTIAL | A temporary cluster on port 54329 applied the explicit migration, rejected a second active event, downgraded, and upgraded again. Seed, API traffic, and concurrent requests were not run on PostgreSQL. The cluster was stopped. |
+| SQLite runtime | PASS | Tests and the demo API used SQLite. |
+| Database migrations | PASS | `0001_initial` no longer calls `create_all()`. Fresh SQLite upgrade is what the tests run. Already-stamped databases keep the same revision id. |
+| Concurrency | NOT VERIFIED | No simultaneous request test was executed. SQLite was not given `FOR UPDATE`. |
+| Authentication | PASS | Production rejects `local-dev-token`, `test-operator-token`, and `changeme`. The demo token was sent as a bearer header. |
+| Security | PARTIAL | Bodies over 100000 bytes are rejected. A process-local rate limiter was not added. Dependency scanning was not run in this session. |
+| Privacy | PASS | The public overview has no message text. Raw SMS stays on operator routes. |
+| Benchmark integrity | PASS | The file records 43 completed and 17 rate-limited extraction calls. Rate-limited rows are not zeros. Git revision is `f80386a` because the run finished before these commits. |
+| Benchmark reproducibility | PASS | `benchmark/run_benchmarks.py` writes the file. Re-running Gemini may hit the same quota. |
+| Allocation explainability | PASS | Demo `GET .../explanation` returned 200 with `proven_optimal: true`. |
+| Resource bottleneck intelligence | PASS | Demo bottlenecks returned 200. Exhaustion is described as an observation. |
+| Counterfactual recommendations | PASS | Three scenarios returned `mutates_operations: false` and `allocated_kits_delta: 0` because the seeded demand was already covered. |
+| Solution certificates | PASS | Demo certificate `valid: true`, `violation_count: 0`, kind `independent_constraint_check`. |
+| Information-gap prioritisation | PASS | Priorities returned `demand_implied: false` and 10 rows. |
+| API contract | PASS | OpenAPI validator accepted the file. It lists 51 operations. FastAPI serves the same implemented set; the contract test passed. |
+| Documentation | PASS | This report, the audit handoff, and the contract updates are in `docs/`. |
+| Codex frontend handoff | PASS | `docs/frontend-handoff.md` and `docs/frontend-integration-guide.md` name Codex and the new payloads. No frontend code was added. |
+
+## Suite comparison
+
+Fifty synthetic scenarios, total demand 5438 kits, zero hard-constraint violations.
+
+| Strategy | Allocated | Unmet | Status |
+| --- | ---: | ---: | --- |
+| optimisation | 1602 | 3836 | optimal on 50/50 |
+| urgency_greedy | 1427 | 4011 | feasible |
+| first_come_first_served | 1420 | 4018 | feasible |
+| proportional | 897 | 4541 | feasible |
+
+Optimisation allocated the most kits. Urgency-greedy beat first-come by 7 kits. Proportional rose from the historical 875 to 897 and still finishes last because one vehicle is still one direct trip. The historical file is unchanged.
+
+Optimisation solver runtime on the suite: median 9.5 ms, p95 159 ms. That is solver time, not API latency.
+
+## Extraction
+
+Completed denominator 43. Village 43/43, safety 43/43, explicit kits 43/43, need category 42/43, urgency 40/43. Median completed latency 1137 ms, p95 2795 ms. One English families message was labelled rescue. People and family counts did not become kit quantities on the completed rows. The injection rows that completed stayed at 0 kits. Seventeen messages, mostly Odia, Romanised Odia, and mixed, were not scored.

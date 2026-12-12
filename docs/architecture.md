@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: allocation, the labelled SMS simulator, review, duplicate suggestions, Gemini extraction when configured, stored synthetic benchmarks, routing, disruptions, approval, and audit are running locally.** A received carrier SMS, a funded Featherless completion, PostgreSQL runtime, deployment, and the control room are not verified. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
+**Status: allocation, the labelled SMS simulator, structured SMS parsing, review, duplicate suggestions, Gemini extraction when configured, explanations, certificates, counterfactuals, verification priority, stored synthetic benchmarks, routing, disruptions, approval, and audit are running locally.** A received carrier SMS, a funded Featherless completion, a full PostgreSQL API run, deployment, and the control room are not verified. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
 
 If two documents disagree, fix both in the same change. Do not paper over the difference in code.
 
@@ -510,5 +510,6 @@ Village coverage, warehouse totals, and unmet kits are derived from these lines 
 | Piece | State |
 | --- | --- |
 | This design and the API contract | Written |
-| FastAPI, database, solver, messaging, frontend | Not started |
-| Benchmark results | None. The API shape for "not run" is specified |
+| FastAPI, database, solver, messaging | Running locally on SQLite |
+| Frontend | Not started. Codex owns it |
+| Benchmark results | Stored synthetic file. Missing file stays `not_run` |

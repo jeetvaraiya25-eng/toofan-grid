@@ -1,6 +1,6 @@
 # Frontend integration guide
 
-The control room is not started. Claude implements it against this API. Do not invent fields or scores.
+The control room is not started. Codex implements it against this API. Do not invent fields or scores.
 
 ## Local API
 
@@ -14,7 +14,7 @@ The control room is not started. Claude implements it against this API. Do not i
 
 ## What is actually running
 
-Reads, allocation, the labelled SMS simulator, extraction review, duplicate decisions, disruptions, comparisons, approval, audit, and stored benchmark reads.
+Reads, allocation, the labelled SMS simulator, structured SMS parsing, extraction review, duplicate decisions, disruptions, comparisons, approval, audit, explanations, certificates, counterfactuals, verification priority, and stored benchmark reads.
 
 Gemini is the primary extractor when `AI_PROVIDER=gemini` and `GEMINI_API_KEY` plus `GEMINI_MODEL` are set. The checked local model id is `gemini-3.5-flash-lite`. A failed Gemini call does not call Featherless. Featherless is used only when `AI_PROVIDER=featherless`.
 
@@ -44,7 +44,21 @@ Twilio's webhook exists and returns 501 until credentials are configured. No inb
 
 Known named scenarios include `balanced-01`, `shortage-01`, `closure-01`, `closure-01-original`, `extraction-01`, and `duplicates-01`. Additional synthetic ids look like `suite-01`. Unknown ids return 404.
 
-The stored run is synthetic. Extraction field accuracy on the 12-message set is not production accuracy. Duplicate precision is not perfect. Fairness does not override critical unmet demand.
+The stored run is synthetic. The current extraction record scores 43 completed Gemini calls. Seventeen further held-out messages were rate-limited and are not zeros. Duplicate precision of 1.0 is on a synthetic set that uses the same place markers as the rule. Fairness does not override critical unmet demand.
+
+## Allocation intelligence
+
+These reads use the stored snapshot. They do not call a language model and they do not change inventory, roads, or approval.
+
+- `GET /api/v1/allocation-runs/{run_id}/explanation` — `villages`, `solver_status`, `proven_optimal`, `limitations`. Reasons are observations.
+- `GET /api/v1/allocation-runs/{run_id}/bottlenecks` — `resources`, `unmet_demand_kits`, `unreachable_villages`. A full warehouse is not proof that it is the only bottleneck.
+- `POST /api/v1/allocation-runs/{run_id}/counterfactuals` — three copied solves: `add_one_vehicle`, `add_ten_kits`, `add_five_capacity`. Each scenario has `allocated_kits_delta` and `mutates_operations: false`.
+- `GET /api/v1/allocation-runs/{run_id}/certificate` — `valid`, `violation_count`, `snapshot_sha256`, `certificate_kind`. This is an independent constraint check, not a formal proof. `proven_optimal` is true only when `solver_status` is `optimal`.
+- `GET /api/v1/verification-priorities` — `demand_implied` is false. `priority_band` is a contact-review score, not relief-allocation priority.
+
+Structured SMS uses `KIND | KEY=VALUE`, for example `HELP | VILLAGE=Synthetic Danpur | KITS=8`. The extractor text says it is not a language model. `PEOPLE` does not become kits. A malformed structured line is `extraction_failed`.
+
+Verify requires `village_id`, `safety_status`, `urgency`, and `verified_kit_quantity`. Until that call succeeds, verified demand does not change.
 
 ## Commands
 
