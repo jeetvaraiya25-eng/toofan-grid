@@ -13,6 +13,7 @@ from app.errors import error_body
 from app.routes import allocation, audit, benchmarks, dashboard, disruptions, geography, messages, resources, system
 
 logger = logging.getLogger("toofan")
+MAX_BODY_BYTES = 100_000
 
 
 def create_app() -> FastAPI:
@@ -28,12 +29,24 @@ def create_app() -> FastAPI:
     )
     @app.middleware("http")
     async def limit_request_body(request, call_next):
-        declared = request.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > 100_000:
-            return JSONResponse(
-                status_code=413,
-                content=error_body("validation_error", "The request body exceeds 100000 bytes."),
-            )
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            declared = request.headers.get("content-length")
+            if declared is not None and (not declared.isdigit() or int(declared) > MAX_BODY_BYTES):
+                return JSONResponse(
+                    status_code=413,
+                    content=error_body("validation_error", "The request body exceeds 100000 bytes."),
+                )
+            received = 0
+            chunks = []
+            async for chunk in request.stream():
+                received += len(chunk)
+                if received > MAX_BODY_BYTES:
+                    return JSONResponse(
+                        status_code=413,
+                        content=error_body("validation_error", "The request body exceeds 100000 bytes."),
+                    )
+                chunks.append(chunk)
+            request._body = b"".join(chunks)
         return await call_next(request)
 
     app.add_middleware(

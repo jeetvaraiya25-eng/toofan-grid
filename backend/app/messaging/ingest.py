@@ -4,14 +4,15 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.database.locking import lock_active_event
 from app.database.models import AuditEvent, ExtractedReport, IncomingMessage, Village
 from app.errors import ApiError
 from app.intelligence.duplicates import suggest_for_report
 from app.intelligence.extract import extract_message
 from app.services.contacts import refresh_village
-from app.services.planning import require_active
 
 
 def _audit(db: Session, event_id: UUID, event_type: str, entity_id: UUID, summary: str, actor: str, payload: dict) -> None:
@@ -55,12 +56,9 @@ def accept_message(
     actor: str,
     provider=None,
 ) -> tuple[IncomingMessage, ExtractedReport, bool]:
-    if source == "simulator":
-        event = require_active(db)
-        if event_id != event.id:
-            raise ApiError(409, "no_active_event", "The request does not target the active disaster event.")
-    else:
-        event = require_active(db)
+    event = lock_active_event(db)
+    if source == "simulator" and event_id != event.id:
+        raise ApiError(409, "no_active_event", "The request does not target the active disaster event.")
     if not text or len(text) > 1000:
         raise ApiError(422, "validation_error", "raw_text must be from 1 to 1000 characters.")
     existing = db.scalar(
@@ -156,5 +154,22 @@ def accept_message(
             created_at=datetime.now(timezone.utc),
         )
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(
+            select(IncomingMessage).where(
+                IncomingMessage.source == source,
+                IncomingMessage.idempotency_key == idempotency_key,
+            )
+        )
+        if existing is None:
+            raise
+        if source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at):
+            raise ApiError(409, "idempotency_conflict", "This idempotency key was already used for a different message.") from None
+        report = db.scalar(select(ExtractedReport).where(ExtractedReport.incoming_message_id == existing.id))
+        if report is None:
+            raise ApiError(404, "not_found", "The stored message has no report.")
+        return existing, report, True
     return message, report, False

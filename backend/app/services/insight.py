@@ -6,6 +6,7 @@ A feasible solver status is not described as proven optimal.
 
 import hashlib
 import json
+from copy import deepcopy
 from dataclasses import replace
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.optimization.solve import solve
 from app.optimization.types import SolveInput, WarehouseSupply
 from app.optimization.validate import validate_solution
+from app.services.limits import solve_slot
 from app.services.planning import _problem_from_snapshot, _run_in_active_event
 
 
@@ -154,6 +156,17 @@ def bottlenecks(db: Session, run_id: UUID) -> dict:
     }
 
 
+def _reopened_snapshot(snapshot: dict) -> dict | None:
+    """Copy the stored edges with closed roads marked open. The live graph is not written."""
+    if not any(edge.get("status") == "closed" for edge in snapshot.get("edges", [])):
+        return None
+    copied = deepcopy(snapshot)
+    for edge in copied["edges"]:
+        if edge.get("status") == "closed":
+            edge["status"] = "open"
+    return copied
+
+
 def _changed(problem: SolveInput, **warehouse_changes) -> SolveInput:
     target_id = max(problem.warehouses, key=lambda item: (item.inventory, item.warehouse_id)).warehouse_id
     warehouses = []
@@ -177,8 +190,12 @@ def counterfactuals(db: Session, run_id: UUID) -> dict:
             ("add_ten_kits", _changed(problem, inventory=richest.inventory + 10)),
             ("add_five_capacity", _changed(problem, capacity=richest.capacity + 5)),
         ]
+        reopened = _reopened_snapshot(run.input_snapshot)
+        if reopened is not None:
+            variants.append(("reopen_closed_roads", _problem_from_snapshot(reopened)))
         for name, variant in variants:
-            solved = solve(variant)
+            with solve_slot():
+                solved = solve(variant)
             violations = validate_solution(variant, solved)
             allocated = sum(item.kits for item in solved.shipments) if solved.status in {"optimal", "feasible"} else None
             scenarios.append(

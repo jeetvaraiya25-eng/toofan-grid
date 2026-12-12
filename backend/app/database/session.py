@@ -31,6 +31,7 @@ def get_engine() -> Engine:
     connect_args: dict = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+        connect_args["timeout"] = 30
     else:
         connect_args["connect_timeout"] = 3
     engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
@@ -38,9 +39,17 @@ def get_engine() -> Engine:
 
         @event.listens_for(engine, "connect")
         def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
+            dbapi_connection.isolation_level = None
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=30000")
             cursor.close()
+
+        @event.listens_for(engine, "begin")
+        def _sqlite_immediate(connection) -> None:
+            # RESERVED lock before the first read, so two writers cannot both
+            # observe the old row. Readers in other connections can continue.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
 
     _engine = engine
     _engine_url = url

@@ -10,8 +10,8 @@ from app.database.models import AuditEvent, DemandRecord, DuplicateCandidate, Ex
 from app.errors import ApiError
 from app.intelligence.duplicates import DuplicateConflict, confirm_candidate, recompute_incident, suggest_for_report
 from app.schemas.messages import DuplicateDecisionRequest, ReviewRequest
+from app.database.locking import lock_active_event
 from app.services.contacts import refresh_village
-from app.services.planning import require_active
 
 
 def _audit(db: Session, event_id: UUID, event_type: str, entity_type: str, entity_id: UUID, summary: str, actor: str, payload: dict) -> None:
@@ -31,8 +31,13 @@ def _audit(db: Session, event_id: UUID, event_type: str, entity_type: str, entit
 
 
 def review_report(db: Session, report_id: UUID, body: ReviewRequest) -> tuple[ExtractedReport, DemandRecord | None]:
-    event = require_active(db)
-    report = db.get(ExtractedReport, report_id)
+    report_id = UUID(str(report_id))
+    event = lock_active_event(db)
+    report = db.scalar(
+        select(ExtractedReport)
+        .where(ExtractedReport.id == report_id, ExtractedReport.disaster_event_id == event.id)
+        .with_for_update()
+    )
     if report is None or report.disaster_event_id != event.id:
         raise ApiError(404, "not_found", "Extracted report was not found.")
     if report.status in {"verified", "rejected"}:
@@ -159,8 +164,13 @@ def _incident_reports(db: Session, incident_id: UUID) -> set[UUID]:
 
 
 def decide_duplicate(db: Session, candidate_id: UUID, body: DuplicateDecisionRequest):
-    event = require_active(db)
-    candidate = db.get(DuplicateCandidate, candidate_id)
+    candidate_id = UUID(str(candidate_id))
+    event = lock_active_event(db)
+    candidate = db.scalar(
+        select(DuplicateCandidate)
+        .where(DuplicateCandidate.id == candidate_id, DuplicateCandidate.disaster_event_id == event.id)
+        .with_for_update()
+    )
     if candidate is None or candidate.disaster_event_id != event.id:
         raise ApiError(404, "not_found", "Duplicate candidate was not found.")
     if candidate.status != "suggested":

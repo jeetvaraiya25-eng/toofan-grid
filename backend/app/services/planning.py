@@ -44,6 +44,8 @@ from app.schemas.allocation import (
     UrgencyWeights,
 )
 from app.schemas.responses import PageMeta
+from app.database.locking import lock_active_event
+from app.services.limits import solve_slot
 from app.services.reads import active_event
 
 URGENCY_RANK = {"unknown": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -486,7 +488,8 @@ def _solve_and_store(
 ) -> AllocationRun:
     try:
         problem = _problem_from_snapshot(snapshot)
-        result = solve(problem)
+        with solve_slot():
+            result = solve(problem)
     except InputRejected as exc:
         raise ApiError(422, "validation_error", str(exc), exc.details) from exc
     metrics = _metrics(problem, result)
@@ -689,7 +692,13 @@ def create_revision(db: Session, run_id: UUID, disruption_ids: list[UUID], ratio
 
 
 def decide_run(db: Session, run_id: UUID, decision: str, actor: str) -> AllocationRunResponse:
-    run = _run_in_active_event(db, run_id)
+    run_id = UUID(str(run_id))
+    event = lock_active_event(db)
+    run = db.scalar(
+        select(AllocationRun).where(AllocationRun.id == run_id, AllocationRun.disaster_event_id == event.id).with_for_update()
+    )
+    if run is None:
+        raise ApiError(404, "not_found", "Allocation run was not found.")
     if run.approval_status != "proposed":
         raise ApiError(409, "conflict", "This run already has an approval decision.")
     now = datetime.now(timezone.utc)

@@ -48,7 +48,7 @@ _STOP = {
     "a", "an", "the", "for", "of", "on", "and", "to", "in", "at", "needs", "need", "needed",
     "relief", "kit", "kits", "village", "synthetic",
 }
-_PREFIX = ("household", "house", "home", "ghar", "lane", "ward")
+_PREFIX = ("household", "house", "home", "ghar", "family", "parivar", "lane", "ward")
 _FACILITY = ("school", "clinic", "temple", "river", "market", "north", "south", "east", "west")
 
 

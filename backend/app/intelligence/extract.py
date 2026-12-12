@@ -299,8 +299,11 @@ def extract_message(
             return _failed("FEATHERLESS_MODEL is empty. No model was called. No fields were inferred.", "none")
         return _failed("No extraction provider is configured. No fields were inferred.", "none")
     caller = gemini_complete if chosen == "gemini" else featherless_complete
+    from app.services.limits import inference_slot
+
     try:
-        payload = caller(settings, text, names)
+        with inference_slot():
+            payload = caller(settings, text, names)
     except ProviderError as exc:
         parsed = parse_explicit(text, villages)
         if parsed is not None:

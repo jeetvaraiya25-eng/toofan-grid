@@ -10,6 +10,7 @@ from app.database.models import AuditEvent, RoadDisruption, RoadEdge, Warehouse
 from app.errors import ApiError
 from app.schemas.allocation import AuditPage, AuditEventResponse, DisruptionPage, DisruptionResponse
 from app.schemas.responses import PageMeta, WarehouseResponse
+from app.database.locking import lock_active_event
 from app.services.planning import require_active
 
 
@@ -29,16 +30,19 @@ def _audit(db: Session, event_id: UUID, event_type: str, entity_type: str, entit
     )
 
 
-def _warehouse(db: Session, warehouse_id: UUID) -> Warehouse:
-    event = require_active(db)
-    warehouse = db.get(Warehouse, warehouse_id)
-    if warehouse is None or warehouse.disaster_event_id != event.id:
+def _warehouse(db: Session, warehouse_id: UUID, *, lock: bool = False) -> Warehouse:
+    event = lock_active_event(db) if lock else require_active(db)
+    stmt = select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.disaster_event_id == event.id)
+    if lock:
+        stmt = stmt.with_for_update()
+    warehouse = db.scalar(stmt)
+    if warehouse is None:
         raise ApiError(404, "not_found", "Warehouse was not found.")
     return warehouse
 
 
 def set_inventory(db: Session, warehouse_id: UUID, kits: int, actor: str) -> WarehouseResponse:
-    warehouse = _warehouse(db, warehouse_id)
+    warehouse = _warehouse(db, warehouse_id, lock=True)
     warehouse.inventory_kits = kits
     warehouse.updated_at = datetime.now(timezone.utc)
     _audit(
@@ -56,7 +60,7 @@ def set_inventory(db: Session, warehouse_id: UUID, kits: int, actor: str) -> War
 
 
 def set_fleet(db: Session, warehouse_id: UUID, vehicles: int, capacity: int, actor: str) -> WarehouseResponse:
-    warehouse = _warehouse(db, warehouse_id)
+    warehouse = _warehouse(db, warehouse_id, lock=True)
     warehouse.vehicle_count = vehicles
     warehouse.vehicle_capacity_kits = capacity
     warehouse.updated_at = datetime.now(timezone.utc)
@@ -74,10 +78,13 @@ def set_fleet(db: Session, warehouse_id: UUID, vehicles: int, capacity: int, act
     return WarehouseResponse.model_validate(warehouse, from_attributes=True)
 
 
-def _edge(db: Session, edge_id: UUID) -> RoadEdge:
-    event = require_active(db)
-    edge = db.get(RoadEdge, edge_id)
-    if edge is None or edge.disaster_event_id != event.id:
+def _edge(db: Session, edge_id: UUID, *, lock: bool = False) -> RoadEdge:
+    event = lock_active_event(db) if lock else require_active(db)
+    stmt = select(RoadEdge).where(RoadEdge.id == edge_id, RoadEdge.disaster_event_id == event.id)
+    if lock:
+        stmt = stmt.with_for_update()
+    edge = db.scalar(stmt)
+    if edge is None:
         raise ApiError(404, "not_found", "Road edge was not found.")
     return edge
 
@@ -94,7 +101,7 @@ def _supersede(db: Session, edge_id: UUID) -> None:
 
 
 def close_road(db: Session, mode: str, edge_id: UUID, actor: str, note: str | None) -> DisruptionResponse:
-    edge = _edge(db, edge_id)
+    edge = _edge(db, edge_id, lock=mode == "operational")
     if mode == "operational" and edge.status == "closed":
         raise ApiError(409, "conflict", "The road is already closed.")
     status = "hypothetical"
@@ -131,7 +138,7 @@ def close_road(db: Session, mode: str, edge_id: UUID, actor: str, note: str | No
 
 
 def reopen_road(db: Session, mode: str, edge_id: UUID, actor: str, note: str | None) -> DisruptionResponse:
-    edge = _edge(db, edge_id)
+    edge = _edge(db, edge_id, lock=mode == "operational")
     if mode == "operational" and edge.status != "closed":
         raise ApiError(409, "conflict", "The road is not closed.")
     status = "hypothetical"

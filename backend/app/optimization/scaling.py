@@ -2,6 +2,10 @@
 
 from app.optimization.types import COEFFICIENT_LIMIT, Coefficients, SolveInput
 
+# Stay under a signed 63-bit CP-SAT domain. The coefficient cap alone does not
+# bound p1 multiplied by every critical kit.
+OBJECTIVE_LIMIT = 2**62
+
 
 def fairness_target(k: int, demand: int) -> int:
     if k <= 0 or demand <= 0:
@@ -28,7 +32,16 @@ def coefficients(problem: SolveInput) -> Coefficients | None:
     p1 = p2 * (w_max + 1)
     if p1 > COEFFICIENT_LIMIT:
         return None
-    return Coefficients(w_max=w_max, f_max=f_max, t_max=t_max, p1=p1, p2=p2, p3=p3)
+    coeffs = Coefficients(w_max=w_max, f_max=f_max, t_max=t_max, p1=p1, p2=p2, p3=p3)
+    if expression_upper_bound(problem, coeffs) > OBJECTIVE_LIMIT:
+        return None
+    return coeffs
+
+
+def expression_upper_bound(problem: SolveInput, coeffs: Coefficients) -> int:
+    """Largest value the weighted objective can take on this input."""
+    critical = sum(village.demand for village in problem.villages if village.urgency == "critical")
+    return coeffs.p1 * critical + coeffs.p2 * coeffs.w_max + coeffs.p3 * coeffs.f_max + coeffs.t_max
 
 
 def scaled_objective(
