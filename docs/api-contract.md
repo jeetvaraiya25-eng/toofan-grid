@@ -79,7 +79,7 @@ Every error body has this shape. `details` is an empty array when there is no fi
 | --- | --- | --- |
 | 401 | `unauthorized` | Operator route without a valid bearer token. Twilio signature failure once Twilio is configured |
 | 404 | `not_found` | Unknown id, or a benchmark scenario id outside the five defined ids |
-| 409 | `conflict` | Second review, second duplicate decision, second approval, approving a run that is not `optimal` or `feasible`, operational reopen of an edge that is not closed, revision parent missing a snapshot |
+| 409 | `conflict` | Second review, second duplicate decision, second approval, approving a run that is not `optimal` or `feasible`, approving an operational run whose live demand, stock, fleet, or road state no longer matches its snapshot, operational close of an edge that is already closed, operational reopen of an edge that is not closed, revision parent missing a snapshot |
 | 409 | `no_active_event` | Write does not target the active event |
 | 409 | `idempotency_conflict` | Same idempotency key as a stored message, different body |
 | 422 | `validation_error` | Schema, range, fairness step, urgency-weight order, or MVP size limit |
@@ -935,6 +935,8 @@ Auth: operator.
 
 200 returns the run. Approve is allowed only when `approval_status` is `proposed` and `solver_status` is `optimal` or `feasible`. Reject is allowed for any `proposed` run. Anything else is 409 `conflict`. There is no route that edits kit numbers on an existing run.
 
+Approving an `operational` run is also 409 `conflict` when `live_inputs_changed` is true. Live demand, warehouse stock, fleet, or road state has drifted, so the stored plan is not approved as the current operational recommendation. Rejection of that stale run is still allowed. A `simulation` run may be approved while live inputs differ, because approval is not dispatch and does not change stock or roads. The response still has `approval_means_delivery: false`.
+
 Approving sets `approved_at` and leaves `approval_means_delivery` false. Rejecting sets `rejected_at`.
 
 ## Disruption and re-planning
@@ -954,7 +956,7 @@ Auth: operator.
 
 `mode` is `operational` or `simulation`. `note` may be omitted.
 
-201 returns a `Disruption`. Simulation stores `status: hypothetical` and does not change `RoadEdge.status`. Operational stores `status: applied`, sets the live edge to `closed`, and marks the previous applied operational action on that edge `superseded`. Neither mode edits an allocation run.
+201 returns a `Disruption`. Simulation stores `status: hypothetical` and does not change `RoadEdge.status`. Operational stores `status: applied`, sets the live edge to `closed`, and marks the previous applied operational action on that edge `superseded`. An operational close of an edge that is already `closed` is 409 `conflict`. A simulation close of an already closed edge is still stored, so a revision can name that overlay. Neither mode edits an allocation run.
 
 `Disruption` fields: `id`, `disaster_event_id`, `kind`, `mode`, `status`, `road_edge_id`, `warehouse_id`, `resulting_inventory_kits`, `note`, `actor_label`, `created_at`.
 

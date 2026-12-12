@@ -1,6 +1,6 @@
 # Optimisation model
 
-**Status: specified, not implemented.** No solver has been run in this repository. The objective value in the worked example is hand arithmetic for a future unit test. It is not a benchmark result.
+**Status: implemented in `backend/app/optimization`.** The engine is Google OR-Tools CP-SAT with the weighted integer objective below. It is not a sequence of separate lexicographic solves. `priority_holds` checks that one critical unmet kit, one weighted non-critical unit, and one fairness kit each beat the maximum of every lower term whenever `P1` stays within `10^12`. Search uses one worker and a fixed random seed. `solver_runtime_ms` is 0 only when CP-SAT is not called (no verified demand, or the coefficient guard). A real solve is recorded as at least 1 ms. The worked example's objective 3267 is recomputed in a unit test and is not a benchmark result.
 
 The allocation package will build this model in Google OR-Tools CP-SAT. A language model must not choose the quantities. Routes are direct warehouse-to-village trips. This is not a multi-stop vehicle-routing model.
 
@@ -242,4 +242,6 @@ Checks:
 
 Derived metrics: verified demand 18, inventory 16, allocated 14, unmet 4, critical coverage 1, worst-served reachable coverage 1, total coverage `14/18` rounded to 0.7778, fairness shortfalls empty, unreachable list contains only Belpada.
 
-A future unit test should build this snapshot and assert these integers. That test is not permission to commit a benchmark result file.
+`backend/tests/test_solver.py` builds this snapshot, recomputes 3267 from the coefficients, and checks the CP-SAT result. That test is not a benchmark result.
+
+`backend/app/scenarios/shortage.py` is a separate labelled synthetic instance. It is not seeded into the database and it does not overwrite operational stock. Demand exceeds the two depots, urgencies differ, one village has no open path, and another village has a short path and a long path so a later closure can still re-route. The solver chooses the quantities. The module does not store an expected allocation.

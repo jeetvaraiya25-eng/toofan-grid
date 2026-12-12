@@ -106,4 +106,4 @@ If `git config` does not match this identity, stop and ask. Do not commit under 
 
 ## Current status
 
-The specification is written. The backend foundation adds FastAPI, SQLAlchemy models, an Alembic migration, a synthetic seed, and the read endpoints listed in the Phase 3 task. Solver, extraction, SMS sending, benchmark execution, deployment, and the frontend are not implemented. Update this section when a later stage changes that fact, without deleting the rules above.
+The specification is written. The backend foundation adds FastAPI, SQLAlchemy models, an Alembic migration, a synthetic seed, and the Phase 3 read endpoints. Phase 4 adds OR-Tools CP-SAT allocation, NetworkX routing, warehouse updates, disruptions, revisions, comparisons, approval, and audit history. Extraction, SMS sending, benchmark execution, deployment, and the frontend are not implemented. Update this section when a later stage changes that fact, without deleting the rules above.

@@ -8,18 +8,17 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 ## Development status
 
-**Under development.** The shared contract is written, and the backend foundation is running locally.
+**Under development.** The shared contract is written. The backend serves reads, allocation, disruptions, approval, and audit locally on port 8001.
 
-Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, and the read endpoints for health, readiness, the public overview, integrations, the dashboard, villages, the road network, warehouses, and verified demand.
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse inventory and fleet updates, operational and hypothetical disruptions, revised plans, comparisons, approval, and audit history.
 
 The following are **not** implemented:
 
 - Next.js control room or any other frontend
 - SMS sending, receiving, or the SMS simulator
 - Featherless (or any other) model calls and information extraction
-- Duplicate detection, village verification, or demand aggregation
-- The OR-Tools allocation engine and routing
-- Benchmark datasets, scenarios, scripts, or results
+- Duplicate detection, village verification writes, or demand aggregation beyond the seeded verified kits
+- Benchmark datasets, scripts, or results
 - Deployment to Vercel, Render, Railway, or any other host
 
 No external service has been configured. No benchmark number in this repository exists, because no benchmark has been run. The seed is a labelled synthetic scenario. Nothing here should be treated as a working disaster-response system.
@@ -143,9 +142,10 @@ Swagger is at `http://127.0.0.1:8001/docs`. Port 8000 is left free because anoth
 ## Limitations
 
 - There is no license file yet.
-- The solver, extraction, SMS simulator, benchmark runner, and frontend are not running.
+- Extraction, the SMS simulator, the benchmark runner, and the frontend are not running.
 - The seed is synthetic. No real citizen records are stored.
-- Solver feasibility, fairness, duplicate handling, and human review are engineering requirements. They are not running features.
+- The solver recommends kit quantities. Approval does not dispatch a vehicle or consume stock. Fairness is a soft target.
+- Duplicate handling and human review of new messages are engineering requirements. They are not running features.
 - Hackathon submission materials must follow the organiser's AI-usage disclosure rules. That disclosure is separate from Git history. Git commits use the repository owner's identity and do not carry AI co-author trailers.
 
 ## Next stage

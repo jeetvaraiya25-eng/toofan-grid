@@ -162,7 +162,7 @@ The form exposes the fairness ratio within the documented minimum, maximum, and 
 
 The result view shows every allocation field the contract returns, including solver status, unmet kits, critical coverage, worst-served coverage, fairness shortfalls, trips, unreachable villages, constraint violations, runtime, objective, snapshot version, and the explanation. Null coverage stays null. An empty shortfall list means no reachable village missed the target. It does not mean the field failed to load.
 
-Approve is enabled only when status is `optimal` or `feasible` and approval status is `proposed`. Reject is available for any `proposed` run. After a decision, the buttons go away. Always show that approval is not delivery. If `live_inputs_changed` is true, tell the operator the live inputs have drifted and that a new original run is required to capture them. Do not edit the displayed plan in the browser.
+Approve is enabled only when status is `optimal` or `feasible` and approval status is `proposed`. Reject is available for any `proposed` run. After a decision, the buttons go away. Always show that approval is not delivery. If `live_inputs_changed` is true, tell the operator the live inputs have drifted and that a new original run is required to capture them. Do not edit the displayed plan in the browser. `POST` approval with `decision: approve` on an operational run in that state returns 409 `conflict`. Rejection of the same run is still allowed. A simulation run may still be approved; that approval is not dispatch.
 
 History is the list endpoint, newest first, with kind, status, and approval.
 
