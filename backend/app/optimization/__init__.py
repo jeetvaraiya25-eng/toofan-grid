@@ -1,5 +1,6 @@
-"""Relief-allocation solver.
+"""CP-SAT relief allocation. Quantities come from the solver, not from a language model."""
 
-No mathematical model or solver integration is implemented.
-Allocation must be solved mathematically, not by a language model.
-"""
+from app.optimization.solve import solve
+from app.optimization.types import SolveInput, SolveResult
+
+__all__ = ["SolveInput", "SolveResult", "solve"]

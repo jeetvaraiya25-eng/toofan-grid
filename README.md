@@ -123,7 +123,7 @@ export OPERATOR_API_TOKEN=local-dev-token
 export DATABASE_URL=sqlite:///./toofan_dev.db
 alembic upgrade head
 python -m app.seed
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
 Leave `DATABASE_URL` empty to use the same SQLite file. Production refuses an empty URL and refuses SQLite. A failed PostgreSQL connection stays failed.
@@ -133,12 +133,12 @@ In another shell, from `backend/` with the same environment:
 ```bash
 source .venv/bin/activate
 pytest
-curl http://127.0.0.1:8000/health
-curl http://127.0.0.1:8000/docs
-curl -H "Authorization: Bearer local-dev-token" http://127.0.0.1:8000/api/v1/dashboard/summary
+curl http://127.0.0.1:8001/health
+curl http://127.0.0.1:8001/docs
+curl -H "Authorization: Bearer local-dev-token" http://127.0.0.1:8001/api/v1/dashboard/summary
 ```
 
-Swagger is at `http://127.0.0.1:8000/docs`. The seed prints `seeded` the first time and `already_seeded` after that. It does not replace an existing event. `.venv` and `toofan_dev.db` are gitignored.
+Swagger is at `http://127.0.0.1:8001/docs`. Port 8000 is left free because another local application uses it. The seed prints `seeded` the first time and `already_seeded` after that. It does not replace an existing event. `.venv` and `toofan_dev.db` are gitignored.
 
 ## Limitations
 
