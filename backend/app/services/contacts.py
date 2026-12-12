@@ -23,14 +23,14 @@ def classify_gap(village: Village, verified_kits: int, now: datetime | None = No
         return "known_need"
     if village.contact_status == "verified":
         return "known_no_need"
-    if village.contact_status == "report_received":
-        return "report_received"
     if village.last_message_at is None:
         return "no_contact"
     last = _aware(village.last_message_at)
     age_hours = (now - last).total_seconds() / 3600
     if age_hours > get_settings().contact_freshness_hours:
         return "stale_contact"
+    if village.contact_status == "report_received":
+        return "report_received"
     return "no_contact"
 
 

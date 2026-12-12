@@ -21,6 +21,8 @@ from app.database.models import (
     Warehouse,
 )
 from app.errors import ApiError
+from app.intelligence import gemini as gemini_client
+from app.services.contacts import classify_gap, verified_kits
 from app.schemas.responses import (
     AuditEventResponse,
     AuditPage,
@@ -211,6 +213,24 @@ def integrations(db: Session, settings) -> IntegrationList:
     if not settings.twilio_account_sid or not settings.twilio_auth_token:
         twilio_state = "not_configured"
         twilio_detail = "No Twilio credentials are configured. The webhook refuses unauthenticated traffic. Availability for Indian mobiles has not been verified."
+    if settings.gemini_api_key and settings.gemini_model and gemini_client.LIVE_CONFIRMED:
+        gemini_state = "available"
+        gemini_detail = (
+            f"Gemini model {settings.gemini_model} completed a live extraction in this process. "
+            "Model output still requires human verification and does not allocate kits."
+        )
+    elif settings.gemini_api_key and settings.gemini_model:
+        gemini_state = "unavailable"
+        gemini_detail = (
+            f"Gemini model {settings.gemini_model} is configured. "
+            "A live extraction has not succeeded in this process."
+        )
+    elif settings.gemini_api_key:
+        gemini_state = "not_configured"
+        gemini_detail = "A Gemini key is set, but GEMINI_MODEL is empty. No model is called."
+    else:
+        gemini_state = "not_configured"
+        gemini_detail = "No Gemini API key is configured."
     if settings.featherless_api_key and settings.featherless_model:
         featherless_state = "unavailable"
         featherless_detail = "A key and model name are set. A live extraction has not been confirmed just because the key exists."
@@ -230,6 +250,7 @@ def integrations(db: Session, settings) -> IntegrationList:
             ),
             Integration(name="twilio", state=twilio_state, detail=twilio_detail),
             Integration(name="exotel", state="not_configured", detail=exotel_detail),
+            Integration(name="gemini", state=gemini_state, detail=gemini_detail),
             Integration(name="featherless", state=featherless_state, detail=featherless_detail),
             Integration(
                 name="database",
@@ -266,6 +287,7 @@ def dashboard_summary(db: Session) -> DashboardSummary:
             disaster_event=None,
             messages_received=0,
             reports_needs_review=0,
+            reports_extraction_failed=0,
             duplicate_candidates_open=0,
             verification_required_count=0,
             verified_kit_demand=0,
@@ -280,6 +302,7 @@ def dashboard_summary(db: Session) -> DashboardSummary:
         disaster_event=_event_response(event),
         messages_received=_count(db, IncomingMessage, event.id),
         reports_needs_review=_count_status(db, event.id),
+        reports_extraction_failed=_count_extraction_failed(db, event.id),
         duplicate_candidates_open=_count_duplicates(db, event.id),
         verification_required_count=_count_contact(db, event.id, "verification_required"),
         verified_kit_demand=sum(incident.verified_kit_quantity for incident in incidents),
@@ -305,6 +328,17 @@ def _count_status(db: Session, event_id: UUID) -> int:
             select(func.count())
             .select_from(ExtractedReport)
             .where(ExtractedReport.disaster_event_id == event_id, ExtractedReport.status == "needs_review")
+        )
+        or 0
+    )
+
+
+def _count_extraction_failed(db: Session, event_id: UUID) -> int:
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(ExtractedReport)
+            .where(ExtractedReport.disaster_event_id == event_id, ExtractedReport.status == "extraction_failed")
         )
         or 0
     )
@@ -527,8 +561,24 @@ def village_demand(db: Session, village_id: UUID) -> VillageDemand:
 
 
 def verification_queue(db: Session, limit: int, offset: int) -> VerificationQueue:
-    page = list_villages(db, limit, offset, "verification_required", None, None)
-    return VerificationQueue(demand_implied=False, data=page.data, page=page.page)
+    event = active_event(db)
+    if event is None:
+        return VerificationQueue(demand_implied=False, data=[], page=_page(limit, offset, 0))
+    rows = list(db.scalars(select(Village).where(Village.disaster_event_id == event.id).order_by(Village.name)).all())
+    waiting = []
+    for village in rows:
+        gap = classify_gap(village, verified_kits(db, village.id))
+        if village.contact_status == "verification_required" or gap == "stale_contact":
+            waiting.append(village)
+    reports = _reports_for(db, event.id)
+    incidents = _incidents_for(db, event.id)
+    reached = _reachable_villages(db, event.id)
+    page = waiting[offset : offset + limit]
+    return VerificationQueue(
+        demand_implied=False,
+        data=[_summary(row, reports, incidents, reached) for row in page],
+        page=_page(limit, offset, len(waiting)),
+    )
 
 
 def road_network(db: Session) -> RoadNetwork:

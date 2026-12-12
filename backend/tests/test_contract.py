@@ -56,6 +56,10 @@ IMPLEMENTED = {
     "/api/v1/extracted-reports/{report_id}/reviews": "ReviewResponse",
     "/api/v1/duplicate-candidates": "DuplicatePage",
     "/api/v1/duplicate-candidates/{candidate_id}/decisions": "DuplicateCandidate",
+    "/api/v1/benchmarks": "BenchmarkIndex",
+    "/api/v1/benchmarks/results": "BenchmarkResults",
+    "/api/v1/benchmarks/comparisons": "BenchmarkComparisons",
+    "/api/v1/benchmarks/scenarios/{scenario_id}": "BenchmarkScenario",
 }
 
 
@@ -78,9 +82,16 @@ def _assert_shape(spec, schema, payload, path):
         if payload is None and any(item.get("type") == "null" for item in schema["oneOf"]):
             return
         branches = [item for item in schema["oneOf"] if item.get("type") != "null"]
-        assert len(branches) == 1, path
-        _assert_shape(spec, branches[0], payload, path)
-        return
+        if len(branches) == 1:
+            _assert_shape(spec, branches[0], payload, path)
+            return
+        for branch in branches:
+            resolved = _resolve(spec, branch)
+            record_type = resolved.get("properties", {}).get("record_type", {}).get("const")
+            if isinstance(payload, dict) and record_type == payload.get("record_type"):
+                _assert_shape(spec, resolved, payload, path)
+                return
+        raise AssertionError(path)
     if schema.get("type") == "array":
         assert isinstance(payload, list), path
         for index, item in enumerate(payload):
@@ -133,7 +144,6 @@ def test_contract_file_is_valid_openapi():
 def test_running_schema_lists_only_implemented_routes(seeded):
     live = seeded.get("/openapi.json").json()
     assert set(live["paths"]) == set(IMPLEMENTED)
-    assert "/api/v1/benchmarks" not in live["paths"]
 
 
 def test_live_payloads_match_contract_required_fields(seeded):
@@ -172,6 +182,12 @@ def test_live_payloads_match_contract_required_fields(seeded):
         "/api/v1/messages": seeded.get("/api/v1/messages", headers=AUTH),
         "/api/v1/extracted-reports": seeded.get("/api/v1/extracted-reports", headers=AUTH),
         "/api/v1/duplicate-candidates": seeded.get("/api/v1/duplicate-candidates", headers=AUTH),
+        "/api/v1/benchmarks": seeded.get("/api/v1/benchmarks", headers=AUTH),
+        "/api/v1/benchmarks/results": seeded.get("/api/v1/benchmarks/results", headers=AUTH),
+        "/api/v1/benchmarks/comparisons": seeded.get("/api/v1/benchmarks/comparisons", headers=AUTH),
+        "/api/v1/benchmarks/scenarios/{scenario_id}": seeded.get(
+            "/api/v1/benchmarks/scenarios/shortage-01", headers=AUTH
+        ),
     }
     for path, response in calls.items():
         assert response.status_code == 200, path

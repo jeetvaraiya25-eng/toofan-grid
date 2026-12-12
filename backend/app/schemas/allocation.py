@@ -257,6 +257,16 @@ class ComparisonDeltas(APIModel):
     estimated_travel_time_min: int
 
 
+class RouteDelta(APIModel):
+    village_id: ApiUuid
+    village_name: str
+    warehouse_id: ApiUuid
+    baseline_travel_time_min: int | None
+    revised_travel_time_min: int | None
+    baseline_kits: int
+    revised_kits: int
+
+
 class VillageDelta(APIModel):
     village_id: ApiUuid
     village_name: str
@@ -293,3 +303,4 @@ class AllocationComparison(APIModel):
     revised: ComparisonSide
     deltas: ComparisonDeltas
     village_deltas: list[VillageDelta]
+    route_deltas: list[RouteDelta]

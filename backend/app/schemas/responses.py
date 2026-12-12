@@ -78,6 +78,7 @@ class DashboardSummary(APIModel):
     disaster_event: DisasterEventResponse | None
     messages_received: int
     reports_needs_review: int
+    reports_extraction_failed: int
     duplicate_candidates_open: int
     verification_required_count: int
     verified_kit_demand: int

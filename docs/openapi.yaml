@@ -1694,7 +1694,8 @@ components:
       enum: [not_run, available, failed]
     ScenarioId:
       type: string
-      enum: [balanced-01, shortage-01, closure-01, extraction-01, duplicates-01]
+      minLength: 1
+      maxLength: 80
     AuditEventType:
       type: string
       enum: [message_accepted, message_replayed, extraction_completed, extraction_failed, report_verified, report_rejected, duplicate_confirmed, duplicate_rejected, inventory_updated, fleet_updated, road_closed, road_reopened, inventory_simulated, allocation_created, allocation_approved, allocation_rejected, allocation_revised]
@@ -1789,7 +1790,7 @@ components:
     DashboardSummary:
       type: object
       additionalProperties: false
-      required: [generated_at, disaster_event, messages_received, reports_needs_review, duplicate_candidates_open, verification_required_count, verified_kit_demand, available_kits, available_vehicles, latest_allocation_run_id]
+      required: [generated_at, disaster_event, messages_received, reports_needs_review, reports_extraction_failed, duplicate_candidates_open, verification_required_count, verified_kit_demand, available_kits, available_vehicles, latest_allocation_run_id]
       properties:
         generated_at:
           $ref: "#/components/schemas/DateTime"
@@ -1800,6 +1801,8 @@ components:
         messages_received:
           $ref: "#/components/schemas/NonNegativeInt"
         reports_needs_review:
+          $ref: "#/components/schemas/NonNegativeInt"
+        reports_extraction_failed:
           $ref: "#/components/schemas/NonNegativeInt"
         duplicate_candidates_open:
           $ref: "#/components/schemas/NonNegativeInt"
@@ -1857,7 +1860,7 @@ components:
       properties:
         name:
           type: string
-          enum: [sms_simulator, twilio, exotel, featherless, database, solver]
+          enum: [sms_simulator, twilio, exotel, gemini, featherless, database, solver]
         state:
           $ref: "#/components/schemas/IntegrationState"
         detail:
@@ -2870,6 +2873,29 @@ components:
           type: integer
         estimated_travel_time_min:
           type: integer
+    RouteDelta:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, warehouse_id, baseline_travel_time_min, revised_travel_time_min, baseline_kits, revised_kits]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        warehouse_id:
+          $ref: "#/components/schemas/Uuid"
+        baseline_travel_time_min:
+          oneOf:
+            - $ref: "#/components/schemas/NonNegativeInt"
+            - type: "null"
+        revised_travel_time_min:
+          oneOf:
+            - $ref: "#/components/schemas/NonNegativeInt"
+            - type: "null"
+        baseline_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        revised_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
     VillageDelta:
       type: object
       additionalProperties: false
@@ -2890,7 +2916,7 @@ components:
     AllocationComparison:
       type: object
       additionalProperties: false
-      required: [baseline_run_id, revised_run_id, approval_means_delivery, same_demand_snapshot, baseline, revised, deltas, village_deltas]
+      required: [baseline_run_id, revised_run_id, approval_means_delivery, same_demand_snapshot, baseline, revised, deltas, village_deltas, route_deltas]
       properties:
         baseline_run_id:
           $ref: "#/components/schemas/Uuid"
@@ -2910,6 +2936,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VillageDelta"
+        route_deltas:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteDelta"
     RoadDisruptionRequest:
       type: object
       additionalProperties: false
@@ -3019,7 +3049,8 @@ components:
           const: allocation
         scenario_id:
           type: string
-          enum: [balanced-01, shortage-01, closure-01]
+          minLength: 1
+          maxLength: 80
         seed:
           type: integer
         strategy:

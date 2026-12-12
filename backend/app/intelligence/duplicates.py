@@ -21,6 +21,30 @@ from app.database.models import (
 
 
 WINDOW = timedelta(hours=6)
+_INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫୬୭୮୯", "01234567890123456789")
+
+
+def _tokens(text: str) -> set[str]:
+    normalized = text.casefold().translate(_INDIC_DIGITS)
+    cleaned = "".join(character if character.isalnum() or character.isspace() else " " for character in normalized)
+    return {token for token in cleaned.split() if token}
+
+
+def token_overlap(left: str, right: str) -> float:
+    """Character-token Jaccard. This is not a multilingual embedding."""
+    first, second = _tokens(left), _tokens(right)
+    if not first and not second:
+        return 1.0
+    if not first or not second:
+        return 0.0
+    return len(first & second) / len(first | second)
+
+
+def should_suggest(quantity_left: int, quantity_right: int, text_left: str, text_right: str) -> tuple[bool, float, float]:
+    """Same-village time filtering happens before this. Overlap or a close quantity can suggest."""
+    score = quantity_score(quantity_left, quantity_right)
+    overlap = token_overlap(text_left, text_right)
+    return overlap >= 0.34 or score >= 0.75, score, overlap
 
 
 def quantity_score(left: int, right: int) -> float:
@@ -61,6 +85,18 @@ def suggest_for_report(db: Session, report: ExtractedReport) -> None:
             other_received = other_received.replace(tzinfo=timezone.utc)
         if abs(received - other_received) > WINDOW:
             continue
+        message = db.get(IncomingMessage, report.incoming_message_id)
+        other_message = db.get(IncomingMessage, other.incoming_message_id)
+        left_text = "" if message is None else message.raw_text
+        right_text = "" if other_message is None else other_message.raw_text
+        suggest, score, overlap = should_suggest(
+            report.reported_kit_quantity,
+            other.reported_kit_quantity,
+            left_text,
+            right_text,
+        )
+        if not suggest:
+            continue
         first, second = sorted((report.id, other.id), key=lambda item: str(item))
         existing = db.scalar(
             select(DuplicateCandidate).where(
@@ -70,7 +106,6 @@ def suggest_for_report(db: Session, report: ExtractedReport) -> None:
         )
         if existing is not None:
             continue
-        score = quantity_score(report.reported_kit_quantity, other.reported_kit_quantity)
         db.add(
             DuplicateCandidate(
                 id=uuid4(),
@@ -82,7 +117,8 @@ def suggest_for_report(db: Session, report: ExtractedReport) -> None:
                 reason=(
                     "Same village and messages within 6 hours. "
                     f"Reported kit quantities are {report.reported_kit_quantity} and {other.reported_kit_quantity}. "
-                    "The score uses that quantity gap only. It is not a multilingual similarity judgement, "
+                    f"Normalised token overlap is {overlap:.2f}. "
+                    "The score uses the quantity gap. Token overlap is lexical, not a multilingual embedding, "
                     "and it does not mean the reports are the same household."
                 ),
                 created_at=datetime.now(timezone.utc),

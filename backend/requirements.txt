@@ -12,3 +12,4 @@ PyYAML==6.0.4
 openapi-spec-validator==0.9.0
 ortools==9.15.6755
 networkx==3.7
+google-genai==1.57.0

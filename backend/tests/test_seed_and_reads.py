@@ -153,9 +153,10 @@ def test_verified_demand_excludes_silent_villages_and_unverified_reports(seeded)
 
     queue = seeded.get("/api/v1/verification-queue", headers=AUTH).json()
     assert queue["demand_implied"] is False
-    assert queue["page"]["total"] == 3
+    assert queue["page"]["total"] == 5
     assert all(item["verified_kit_demand"] == 0 for item in queue["data"])
-    assert all(item["contact_status"] == "verification_required" for item in queue["data"])
+    assert sum(item["contact_status"] == "verification_required" for item in queue["data"]) == 3
+    assert sum(item["contact_status"] == "report_received" for item in queue["data"]) == 2
 
     silent = seeded.get(f"/api/v1/villages/{DANPUR_ID}/demand", headers=AUTH).json()
     assert silent["reported_kit_quantity"] == 0

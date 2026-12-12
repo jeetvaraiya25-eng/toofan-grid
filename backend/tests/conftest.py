@@ -16,7 +16,11 @@ def database_path(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path}")
     monkeypatch.setenv("OPERATOR_API_TOKEN", OPERATOR_TOKEN)
     monkeypatch.setenv("CORS_ALLOW_ORIGIN", "http://localhost:3000")
+    monkeypatch.setenv("AI_PROVIDER", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GEMINI_MODEL", "")
     monkeypatch.setenv("FEATHERLESS_API_KEY", "")
+    monkeypatch.setenv("FEATHERLESS_MODEL", "")
     monkeypatch.setenv("TWILIO_ACCOUNT_SID", "")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "")
     from app.config import get_settings

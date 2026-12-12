@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     operator_api_token: str = ""
     cors_allow_origin: str = "http://localhost:3000"
     api_base_url: str = "http://localhost:8000"
+    ai_provider: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = ""
+    gemini_timeout_seconds: float = 30
+    gemini_max_retries: int = 1
     featherless_base_url: str = "https://api.featherless.ai/v1"
     featherless_api_key: str = ""
     featherless_model: str = ""

@@ -781,4 +781,40 @@ def compare_runs(db: Session, baseline_id: UUID, revised_id: UUID):
             estimated_travel_time_min=revised.estimated_travel_time_min - baseline.estimated_travel_time_min,
         ),
         village_deltas=deltas,
+        route_deltas=_route_deltas(db, baseline, revised),
     )
+
+
+def _route_deltas(db: Session, baseline: AllocationRun, revised: AllocationRun) -> list:
+    from app.schemas.allocation import RouteDelta
+
+    names = {item["village_id"]: item["village_name"] for item in baseline.village_coverage}
+    names.update({item["village_id"]: item["village_name"] for item in revised.village_coverage})
+
+    def trips(run: AllocationRun) -> dict[tuple[UUID, UUID], tuple[int, int]]:
+        return {
+            (item.village_id, item.warehouse_id): (item.travel_time_min, item.kits)
+            for item in run.items
+        }
+
+    left = trips(baseline)
+    right = trips(revised)
+    deltas = []
+    for key in sorted(set(left) | set(right)):
+        left_time, left_kits = left.get(key, (None, 0))
+        right_time, right_kits = right.get(key, (None, 0))
+        if left_time == right_time and left_kits == right_kits:
+            continue
+        village_id, warehouse_id = key
+        deltas.append(
+            RouteDelta(
+                village_id=village_id,
+                village_name=names.get(str(village_id), str(village_id)),
+                warehouse_id=warehouse_id,
+                baseline_travel_time_min=left_time,
+                revised_travel_time_min=right_time,
+                baseline_kits=left_kits,
+                revised_kits=right_kits,
+            )
+        )
+    return deltas
