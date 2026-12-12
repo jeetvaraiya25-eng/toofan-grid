@@ -12,7 +12,15 @@ from app.intelligence.villages import match_village
 _KITS = re.compile(r"(?<![\d.])(\d+)\s+(?:relief|relif)\s+kits?\b", re.IGNORECASE)
 _ODIA_KITS = re.compile(r"(?<![\d.])(\d+)\s*(?:किट|କିଟ)")
 _DECIMAL = re.compile(r"\d+\.\d+\s+(?:relief|relif)\s+kits?\b|\d+\.\d+\s*(?:किट|କିଟ)", re.IGNORECASE)
-_DELIVERED = ("already delivered", "were delivered", "was delivered", "already sent", "have been sent")
+_DELIVERED = (
+    "already delivered",
+    "were delivered",
+    "was delivered",
+    "already sent",
+    "have been sent",
+    "भेज दिया",
+    "भेज दिए",
+)
 _NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ", "ନାହିଁ")
 _SAFE = re.compile(r"^\s*safe\b", re.IGNORECASE)
 _INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫୬୭୮୯", "01234567890123456789")
@@ -61,7 +69,7 @@ def parse_explicit(text: str, villages: list[tuple[UUID, str]]) -> dict | None:
     reported = 0
     if kits is not None:
         quantity = int(kits.group(1))
-        evidence = kits.group(0)
+        evidence = text[kits.start() : kits.end()]
         if evidence in text:
             reported = quantity
             needs.append(

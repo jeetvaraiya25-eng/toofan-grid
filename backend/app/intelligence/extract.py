@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings, get_settings
-from app.intelligence.deterministic import clause_bounds, parse_explicit
+from app.intelligence.deterministic import _DELIVERED, clause_bounds, parse_explicit
 from app.intelligence.featherless import ProviderError, complete as featherless_complete
 from app.intelligence.gemini import complete as gemini_complete
 from app.intelligence.structured_sms import parse_structured
@@ -49,7 +49,6 @@ _WORDS = {
 }
 _KIT_MARKERS = ("relief kit", "relief kits", "relif kit", "relif kits", "किट", "କିଟ")
 _NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ", "ନାହିଁ")
-_DELIVERED = ("already delivered", "were delivered", "was delivered", "already sent", "have been sent", "भेज दिया", "भेज दिए")
 
 
 def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:

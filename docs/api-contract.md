@@ -930,6 +930,7 @@ Illustrative 201 body for the hand-worked instance. Not a stored run. Danpur, th
   "constraint_violations": [],
   "solver_runtime_ms": 0,
   "objective_value": 3267,
+  "objective_value_exact": "3267",
   "explanation": "Illustrative textbook explanation only. This is a recommendation, not a delivery. Solver status: optimal. Allocated 14 of 18 verified relief kits. Belpada is unreachable and its 4 kits are unmet. Fairness shortfall among reachable villages: 0 kits. Objective value: 3267. solver_runtime_ms is 0 because this instance was solved by hand.",
   "live_inputs_changed": false,
   "approved_at": null,
@@ -1091,6 +1092,12 @@ Auth: operator.
   "git_revision": null,
   "strategies": ["first_come_first_served", "proportional", "optimisation"],
   "generated_at": null,
+  "revised_suite": {
+    "file": null,
+    "proportional_allocated_kits": null,
+    "historical_proportional_allocated_kits": null,
+    "replaces_historical_rows": false
+  },
   "note": "No benchmark has been executed. This response is not a result."
 }
 ```

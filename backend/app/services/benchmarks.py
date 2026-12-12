@@ -66,16 +66,54 @@ def _note(payload: dict, fallback: str) -> str:
     return note
 
 
+def revised_results_path() -> Path:
+    return results_path().parent / "benchmarks-2026-12-13-proportional-order.json"
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        payload = json.loads(path.read_text())
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _proportional_allocated_kits(payload: dict | None) -> int | None:
+    """Suite total from a stored file. Missing or unreadable evidence stays null."""
+    if payload is None:
+        return None
+    details = payload.get("details")
+    if isinstance(details, list):
+        total = 0
+        found = False
+        for row in details:
+            if not isinstance(row, dict):
+                return None
+            if row.get("strategy") != "proportional" or not str(row.get("scenario_id", "")).startswith("suite-"):
+                continue
+            kits = row.get("allocated_kits")
+            if isinstance(kits, bool) or not isinstance(kits, int):
+                return None
+            total += kits
+            found = True
+        return total if found else None
+    strategies = payload.get("strategies")
+    if isinstance(strategies, dict):
+        row = strategies.get("proportional")
+        if isinstance(row, list) and row and isinstance(row[0], int) and not isinstance(row[0], bool):
+            return row[0]
+    return None
+
+
 def _revised_suite() -> dict:
-    extra = results_path().parent / "benchmarks-2026-12-13-proportional-order.json"
-    kits = None
-    if extra.exists():
-        stored = json.loads(extra.read_text())
-        kits = stored.get("strategies", {}).get("proportional", [None])[0]
+    historical_path = results_path()
+    revised_path = revised_results_path()
+    historical = _proportional_allocated_kits(_read_json(historical_path)) if historical_path.exists() else None
+    revised = _proportional_allocated_kits(_read_json(revised_path)) if revised_path.exists() else None
     return {
-        "file": "benchmark/results/benchmarks-2026-12-13-proportional-order.json" if extra.exists() else None,
-        "proportional_allocated_kits": kits,
-        "historical_proportional_allocated_kits": 897,
+        "file": "benchmark/results/benchmarks-2026-12-13-proportional-order.json" if revised is not None else None,
+        "proportional_allocated_kits": revised,
+        "historical_proportional_allocated_kits": historical,
         "replaces_historical_rows": False,
     }
 

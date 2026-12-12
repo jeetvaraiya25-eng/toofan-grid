@@ -46,7 +46,7 @@ Known named scenarios include `balanced-01`, `shortage-01`, `closure-01`, `closu
 
 The stored run is synthetic. The current extraction record scores 43 completed Gemini calls. Seventeen further held-out messages were rate-limited and are not zeros. Duplicate precision of 1.0 is on a synthetic set that uses the same place markers as the rule. Fairness does not override critical unmet demand.
 
-`GET /api/v1/benchmarks` returns `revised_suite`. `historical_proportional_allocated_kits` is 897 from `benchmark/results/benchmarks.json`. `proportional_allocated_kits` is the later descending-quota suite, 1183 in the stored file, and `replaces_historical_rows` is false. Read `revised_suite.file` for that suite. Do not present either number as production accuracy. Display `objective_value_exact` whenever an allocation objective may exceed `9007199254740991`. The JSON number `objective_value` remains for existing clients.
+`GET /api/v1/benchmarks` returns `revised_suite`. `historical_proportional_allocated_kits` is the proportional suite total read from `benchmark/results/benchmarks.json` (897 in the stored file). `proportional_allocated_kits` is the later descending-quota suite read from its own file (1183 in the stored file). Either count is null when its file is missing or unreadable. `replaces_historical_rows` is false. Read `revised_suite.file` for that suite. Do not present either number as production accuracy. Display `objective_value_exact` whenever an allocation objective may exceed `9007199254740991`. The JSON number `objective_value` remains for existing clients.
 
 ## What changed for the control room
 
