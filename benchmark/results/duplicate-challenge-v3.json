@@ -1,0 +1,41 @@
+{
+  "dataset": "duplicate_challenge_v3",
+  "scored_once": true,
+  "gold": "same_village AND within_window AND same_incident",
+  "detector": "current",
+  "human_confirmation_required": true,
+  "result": {
+    "n": 32,
+    "true_positives": 15,
+    "false_positives": 0,
+    "true_negatives": 16,
+    "false_negatives": 1,
+    "precision": 1.0,
+    "recall": 0.9375,
+    "f1": 0.9677,
+    "latency_ms_total": 0.354,
+    "latency_ms_per_pair": 0.0111,
+    "false_positive_ids": [],
+    "false_negative_ids": [
+      "h11"
+    ]
+  },
+  "incident_gold_for_transparency": {
+    "n": 32,
+    "true_positives": 15,
+    "false_positives": 0,
+    "true_negatives": 15,
+    "false_negatives": 2,
+    "precision": 1.0,
+    "recall": 0.8824,
+    "f1": 0.9375,
+    "latency_ms_total": 0.333,
+    "latency_ms_per_pair": 0.0104,
+    "false_positive_ids": [],
+    "false_negative_ids": [
+      "h11",
+      "h23"
+    ]
+  },
+  "limitation": "Synthetic pairs written before this score. Not tuned afterwards. Transitive closure across three reports is not applied. A suggestion never changes verified demand by itself."
+}

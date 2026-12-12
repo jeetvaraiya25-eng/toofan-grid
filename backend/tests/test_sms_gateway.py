@@ -81,6 +81,35 @@ def test_android_webhook_requires_a_signature_and_discards_phone_numbers(seeded,
     assert seeded.post("/api/v1/webhooks/android-sms/sms", content=fresh, headers=fresh_headers).status_code == 401
 
 
+def test_webhook_rejects_a_missing_signature_bad_json_and_an_oversized_body(seeded, monkeypatch):
+    secret = "gateway-test-secret"
+    monkeypatch.setenv("SMS_GATEWAY_SIGNING_KEY", secret)
+    get_settings.cache_clear()
+    raw = b'{"event":"sms:received"}'
+    stamp = str(int(time.time()))
+    missing = seeded.post(
+        "/api/v1/webhooks/android-sms/sms",
+        content=raw,
+        headers={"X-Timestamp": stamp, "Content-Type": "application/json"},
+    )
+    assert missing.status_code == 401
+    bad = b"not-json"
+    digest = hmac.new(secret.encode(), bad + stamp.encode(), hashlib.sha256).hexdigest()
+    invalid = seeded.post(
+        "/api/v1/webhooks/android-sms/sms",
+        content=bad,
+        headers={"X-Timestamp": stamp, "X-Signature": digest, "Content-Type": "application/json"},
+    )
+    assert invalid.status_code == 422
+    oversized = seeded.post(
+        "/api/v1/webhooks/android-sms/sms",
+        content=b"x" * 100_001,
+        headers={"X-Timestamp": stamp, "X-Signature": "0" * 64, "Content-Type": "application/json"},
+    )
+    assert oversized.status_code == 413
+    assert seeded.get("/api/v1/messages?source=android_sms", headers=AUTH).json()["page"]["total"] == 0
+
+
 def test_webhook_listener_does_not_mount_operator_routes(database_path):
     from app.main import create_app
 
@@ -191,3 +220,62 @@ def test_quota_uses_the_deterministic_parser_without_calling_it_gemini(monkeypat
     assert result["extractor"] == "deterministic"
     assert result["reported_kit_quantity"] == 4
     assert "not a language model" in result["evidence_summary"]
+
+
+def test_duplicate_rules_cover_function_words_identity_and_place_conflicts():
+    temple, _score, _overlap = should_suggest(2, 2, "मंदिर में 2 किट", "2 relief kits at the temple")
+    assert temple is True
+    family, _score, _overlap = should_suggest(
+        4,
+        4,
+        "family ravi needs 4 relief kits",
+        "family ravi needs 4 relief kits because water entered",
+    )
+    assert family is True
+    same_place, _score, _overlap = should_suggest(
+        3,
+        3,
+        "south market needs 3 relief kits",
+        "south market is empty, 3 relief kits",
+    )
+    assert same_place is True
+    landmarks, _score, _overlap = should_suggest(
+        3,
+        3,
+        "clinic beside the river needs 3 relief kits",
+        "clinic beside the temple needs 3 relief kits",
+    )
+    assert landmarks is False
+    medical, _score, _overlap = should_suggest(
+        9,
+        9,
+        "doctor needed at the school",
+        "school needs 9 relief kits",
+    )
+    assert medical is False
+
+
+def test_negation_spelling_and_contradictory_safety_do_not_invent_fields():
+    from app.intelligence.extract import extract_message
+
+    from uuid import uuid4
+
+    village_id = uuid4()
+    negated = extract_message("Synthetic Danpur does not need 5 relief kits", [(village_id, "Synthetic Danpur")])
+    assert negated["reported_kit_quantity"] == 0
+    spelled = extract_message("Danpur needs 6 relif kits", [(village_id, "Synthetic Danpur")])
+    assert spelled["reported_kit_quantity"] == 6
+    both = extract_message(
+        "Synthetic Danpur is safe but also unsafe and needs 2 relief kits",
+        [(village_id, "Synthetic Danpur")],
+        provider=lambda _text, _names: {
+            "village_name": "Synthetic Danpur",
+            "safety_status": "safe",
+            "urgency": "high",
+            "reported_kit_quantity": 2,
+            "needs": [],
+            "confidence": "high",
+        },
+    )
+    assert both["safety_status"] == "unknown"
+    assert both["reported_kit_quantity"] == 2

@@ -2,18 +2,18 @@
 
 This note is for an independent review of the backend. Treat the readiness report as a claim to check, not as a result to accept.
 
-## Current SMS and reliability evidence
+## Current evidence
 
-- Signed webhook: `POST /api/v1/webhooks/android-sms/sms`. Phone setup is `docs/android-sms-gateway.md`. No carrier SMS has been received. Do not treat a unit test as one.
-- Webhook-only process: `uvicorn app.main:webhook_app`. It does not mount operator routes. Do not tunnel the operator API.
-- Paced Gemini file, not combined with earlier scores: `benchmark/results/extraction-heldout-49d1092.json`. 59 of 60 were Gemini `needs_review`. One was `provider_error`. Field accuracy on the 59 was 59/59. People and families did not become kits.
-- Earlier extraction files remain separate: the 43-message section of `benchmark/results/benchmarks.json`, and `benchmark/results/extraction-heldout-c08324f.json`.
-- Fresh duplicate score: `benchmark/results/duplicate-challenge-v2.json`. Precision 0.9000, recall 0.5625. The v1 file is a different set.
-- Migration `0003_android_sms_source` adds `android_sms` to the source check. Downgrade fails if such a row exists.
-- OpenAPI lists 52 operations. `pytest -q` reported 81 passed after that route was added.
-- Featherless credits are a HackOdisha prize for the winning team, not a rule that this backend must call Featherless. No credits were purchased.
+- One carrier SMS: `benchmark/results/carrier-sms-2026-12-12.json`. Demand went from 90 to 94 only after human verification. Allocation was 90 kits, 4 unmet, because all six vehicles were used. The certificate was valid. No second delivery arrived, so do not treat replay as observed on the phone.
+- The webhook listener on port 8004 and its tunnel were left running. Do not treat a unit test as that carrier message. Do not tunnel the operator API.
+- Duplicate comparison on the unchanged v2 pairs: `benchmark/results/duplicate-challenge-v2-comparison.json`. Held-out v3, scored once: `benchmark/results/duplicate-challenge-v3.json`. Precision 1.0, recall 0.9375, one false negative `h11`. A suggestion does not change verified demand.
+- Gemini files stay separate. `extraction-heldout-49d1092.json` is 59/60. The one English failure retried later as rescue with 0 kits. `extraction-heldout-v3.json` is 14/14 schema-valid. Do not average them with the 43-message section of `benchmarks.json`.
+- Allocation strategies were not changed. The published suite numbers remain in the readiness report. Solver time is not API latency.
+- PostgreSQL checks used a temporary UTF-8 cluster on port 54340. It was stopped. It is not the earlier `toofan_phase8` database.
+- `pytest -q` reported 86 passed. OpenAPI lists 52 operations. The contract was not changed.
+- Featherless credits are a prize for the winning team, not a requirement. No credits were purchased.
 
-The sections below are the earlier audit notes. Where they disagree with this section, this section is the later evidence.
+The sections below are earlier audit notes. Where they disagree with this section, this section is the later evidence.
 
 ## What to run
 

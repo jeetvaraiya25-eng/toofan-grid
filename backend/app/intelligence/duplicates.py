@@ -59,15 +59,26 @@ _STOP = {
     "a", "an", "the", "for", "of", "on", "and", "to", "in", "at", "needs", "need", "needed",
     "relief", "kit", "kits", "village", "synthetic", "please", "thanks", "thank", "kindly",
     "send", "request", "same", "again", "after", "near", "by", "with", "from", "this", "that",
-    "one", "another",
+    "one", "another", "is", "are", "was", "were", "still", "because", "required", "asked",
+    "ke", "ki", "ka", "ko", "se", "mein", "par", "aur", "hai", "hain", "chahiye", "chahe",
+    "paas", "pas", "re", "darkar", "darkaar", "pain",
+    "के", "की", "का", "को", "से", "में", "पर", "और", "है", "हैं", "चाहिए", "पास",
+    "ରେ", "ପାଇଁ", "ଦରକାର", "ଓ",
+}
+_CONTRADICTION = {
+    "doctor", "injured", "medical", "rescue", "trapped", "food", "medicine",
+    "घायल", "डॉक्टर", "फंसे", "ଡାକ୍ତର",
 }
 _PREFIX = ("household", "house", "home", "ghar", "family", "parivar", "lane", "ward")
 _DIRECTIONS = {"north", "south", "east", "west"}
 _FACILITY = {"school", "clinic", "temple", "river", "market", "shelter"} | _DIRECTIONS
 _CANON = {
     "vidyalaya": "school", "vidyalay": "school", "विद्यालय": "school", "ବିଦ୍ୟାଳୟ": "school",
+    "skool": "school", "schol": "school",
     "hospital": "clinic", "aspatal": "clinic", "aspataal": "clinic", "अस्पताल": "clinic", "ଡାକ୍ତରଖାନା": "clinic",
+    "clinc": "clinic", "klinic": "clinic",
     "mandir": "temple", "mandira": "temple", "मंदिर": "temple", "ମନ୍ଦିର": "temple",
+    "templ": "temple", "mrkt": "market",
     "bazaar": "market", "bazar": "market", "बाजार": "market", "ବଜାର": "market",
     "sharan": "shelter", "आश्रय": "shelter",
     "gali": "lane", "गली": "lane",
@@ -136,16 +147,24 @@ def should_suggest(quantity_left: int, quantity_right: int, text_left: str, text
         return False, score, overlap
     left_sites = left_places - _DIRECTIONS
     right_sites = right_places - _DIRECTIONS
-    if left_sites and right_sites and not (left_sites & right_sites):
+    if left_sites and right_sites and left_sites != right_sites:
+        return False, score, overlap
+    left_conflict = set(left_tokens) & _CONTRADICTION
+    right_conflict = set(right_tokens) & _CONTRADICTION
+    if left_conflict and right_conflict and left_conflict != right_conflict:
+        return False, score, overlap
+    if bool(left_conflict) != bool(right_conflict):
         return False, score, overlap
     left_content = _content_tokens(left_tokens)
     right_content = _content_tokens(right_tokens)
     shared = left_content & right_content
-    if not shared:
+    same_identity = bool(left_identity) and left_identity == right_identity
+    same_place = bool(left_places) and left_places == right_places and not (bool(left_conflict) ^ bool(right_conflict))
+    if not shared and not same_identity and not same_place:
         return False, score, overlap
     token_j = _jaccard(left_content, right_content)
     char_j = _jaccard(_trigrams(left_content), _trigrams(right_content))
-    suggest = token_j >= 0.5 or (char_j >= 0.45 and token_j >= 0.34)
+    suggest = same_identity or same_place or token_j >= 0.5 or (char_j >= 0.45 and token_j >= 0.34)
     return suggest, score, overlap
 
 

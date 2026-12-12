@@ -21,7 +21,7 @@ Use the Android phone that has the Indian SIM. This phone is the gateway. It is 
 3. Open the app. Turn on **Cloud Server**.
 4. Tap **Start Service**. If a registration dialog appears, leave **Sign Up** selected and confirm. The app creates an anonymous account. No email and no payment.
 5. On the Home tab, copy the username and password. They stay on the phone and in your local shell. Do not commit them and do not paste them into chat.
-6. Open **Settings → Webhooks → Signing Key**. Copy that key into `backend/.env` as `SMS_GATEWAY_SIGNING_KEY`. Leave it out of Git.
+6. Open **Settings → Webhooks → Signing Key**. Copy that key into the repository root `.env` as `SMS_GATEWAY_SIGNING_KEY`. The listener is started from `backend/` and reads `../.env`. `backend/.env` is not the file it loads. Leave the root `.env` out of Git.
 7. Optional: copy the device id from the app into `SMS_GATEWAY_DEVICE_ID`. If it is set, webhooks from any other device are rejected.
 8. Keep Wi-Fi or mobile data on for this gateway phone. Cloud mode cannot deliver the webhook without internet. The citizen's phone is a different handset.
 
@@ -31,11 +31,11 @@ The public process is the webhook app only. It does not mount operator routes.
 
 ```bash
 cd backend
-SMS_GATEWAY_SIGNING_KEY='the key from the phone' \
 DATABASE_URL='sqlite:///./toofan_sms_demo.db' \
-OPERATOR_API_TOKEN='a local token that is not local-dev-token' \
 .venv/bin/uvicorn app.main:webhook_app --host 127.0.0.1 --port 8004
 ```
+
+The signing key is read from the repository root `.env`. Do not put it on the command line. `DATABASE_URL` here is only for this process. It keeps the listener off the PostgreSQL URL stored in `.env` when that database is not running.
 
 In another terminal, expose only that port:
 

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: allocation, the labelled SMS simulator, structured SMS parsing, review, duplicate suggestions, Gemini extraction when configured, explanations, certificates, counterfactuals, verification priority, stored synthetic benchmarks, routing, disruptions, approval, and audit are running locally.** A temporary PostgreSQL cluster served the API for one verification run and was then stopped. A received carrier SMS, a funded Featherless completion, deployment, and the control room are not verified. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
+**Status: allocation, the labelled SMS simulator, structured SMS parsing, review, duplicate suggestions, Gemini extraction when configured, explanations, certificates, counterfactuals, verification priority, stored synthetic benchmarks, routing, disruptions, approval, and audit are running locally.** A temporary PostgreSQL cluster served the API for one verification run and was then stopped. One carrier SMS is recorded in `benchmark/results/carrier-sms-2026-12-12.json`. A funded Featherless completion, deployment, and the control room are not verified. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
 
 If two documents disagree, fix both in the same change. Do not paper over the difference in code.
 
@@ -121,7 +121,7 @@ Three ingress adapters share one internal message record:
 | Adapter | Role in the MVP |
 | --- | --- |
 | Simulator | Operator-authenticated JSON. Labelled `simulator` on every record. This is the development and demo path. |
-| SMS Gateway for Android | Signed `sms:received` webhook. The app and its public cloud are free. Phone numbers are discarded. A signed request is not a confirmed carrier delivery until a second phone sends an SMS with mobile data and Wi-Fi off. The gateway phone needs internet to forward. Setup is [android-sms-gateway.md](android-sms-gateway.md). |
+| SMS Gateway for Android | Signed `sms:received` webhook. The app and its public cloud are free. Phone numbers are discarded. One second-phone SMS with mobile data and Wi-Fi off was confirmed. A signed request is still not, by itself, a confirmed carrier delivery. The gateway phone needs internet to forward. Setup is [android-sms-gateway.md](android-sms-gateway.md). |
 | Twilio | Form webhook, separate from the JSON API. Returns "not configured" until real credentials exist. Signature check is required once it is configured. |
 | Exotel | Reserved webhook. Availability is not verified. The endpoint stays "not configured" and does not pretend to accept a vendor payload. |
 

@@ -65,6 +65,56 @@ def test_small_instance_matches_enumeration():
     assert best == (0, 1 * 4, 10)
 
 
+def test_two_warehouses_match_enumeration():
+    """Critical unmet is reduced before a shorter trip to a lower-urgency village."""
+    problem = SolveInput(
+        villages=(
+            VillageDemand("a", "A", 4, "critical"),
+            VillageDemand("b", "B", 2, "low"),
+        ),
+        warehouses=(
+            WarehouseSupply("w1", "Near", 3, 1, 3),
+            WarehouseSupply("w2", "Far", 3, 1, 3),
+        ),
+        arcs=(
+            ServiceArc("w1", "a", 10, 1.0),
+            ServiceArc("w2", "a", 30, 3.0),
+            ServiceArc("w2", "b", 5, 1.0),
+        ),
+        fairness_k=0,
+    )
+    best = None
+    best_unmet = None
+    choices = []
+    for destination, demand, travel in (("a", 4, 10), ("nowhere", 0, 0)):
+        for kits in ([0] if destination == "nowhere" else range(0, min(3, demand) + 1)):
+            choices.append(("w1", destination, kits, travel if kits else 0))
+    second = []
+    for destination, demand, travel in (("a", 4, 30), ("b", 2, 5), ("nowhere", 0, 0)):
+        for kits in ([0] if destination == "nowhere" else range(0, min(3, demand) + 1)):
+            second.append((destination, kits, travel if kits else 0))
+    for _w, dest1, kits1, travel1 in choices:
+        for dest2, kits2, travel2 in second:
+            sent = {"a": 0, "b": 0}
+            if dest1 in sent:
+                sent[dest1] += kits1
+            if dest2 in sent:
+                sent[dest2] += kits2
+            if sent["a"] > 4 or sent["b"] > 2 or kits1 + kits2 > 6:
+                continue
+            unmet = {"a": 4 - sent["a"], "b": 2 - sent["b"]}
+            score = (unmet["a"], unmet["b"], travel1 + travel2)
+            if best is None or score < best:
+                best = score
+                best_unmet = unmet
+    result = solve(problem)
+    assert result.proven_optimal is True
+    assert best_unmet is not None and best is not None
+    assert (result.unmet["a"], result.unmet["b"]) == (best_unmet["a"], best_unmet["b"])
+    travel = sum(shipment.travel_time_min for shipment in result.shipments)
+    assert (result.unmet["a"], result.unmet["b"], travel) == best
+
+
 def test_zero_resources_and_unreachable_stay_unmet():
     empty = solve(SolveInput(villages=(), warehouses=(), arcs=()))
     assert empty.status == "optimal" and empty.proven_optimal and empty.objective_value == 0
@@ -288,6 +338,52 @@ def test_overlapping_approval_sees_an_inventory_change(seeded):
     outcome = approve()
     writer.join(5)
     assert outcome == 409
+    stored = seeded.get(f"/api/v1/allocation-runs/{run_id}", headers=AUTH)
+    assert stored.json()["approval_status"] == "proposed"
+
+
+def test_overlapping_approval_sees_a_verified_demand_change(seeded):
+    created = seeded.post(
+        "/api/v1/allocation-runs",
+        headers=AUTH,
+        json={"disaster_event_id": str(EVENT_ID), "fairness_target_ratio": 0.5, "actor_label": "Control room"},
+    )
+    assert created.status_code == 201, created.text
+    run_id = created.json()["id"]
+    from sqlalchemy import select
+
+    from app.database.models import Incident
+    from app.database.session import get_sessionmaker
+    from app.services.planning import decide_run
+
+    started = threading.Event()
+
+    def raise_verified_demand():
+        session = get_sessionmaker()()
+        try:
+            from app.database.locking import lock_active_event
+
+            lock_active_event(session)
+            incident = session.scalar(select(Incident).where(Incident.verified_kit_quantity > 0).limit(1))
+            incident.verified_kit_quantity += 5
+            session.flush()
+            started.set()
+            time.sleep(0.3)
+            session.commit()
+        finally:
+            session.close()
+
+    writer = threading.Thread(target=raise_verified_demand)
+    writer.start()
+    assert started.wait(5)
+    session = get_sessionmaker()()
+    try:
+        with pytest.raises(ApiError) as caught:
+            decide_run(session, run_id, "approve", "Control room")
+        assert caught.value.status_code == 409
+    finally:
+        session.close()
+    writer.join(5)
     stored = seeded.get(f"/api/v1/allocation-runs/{run_id}", headers=AUTH)
     assert stored.json()["approval_status"] == "proposed"
 

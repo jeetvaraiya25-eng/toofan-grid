@@ -173,4 +173,10 @@ The API reads stored records. An empty store returns `not_run` and null metric o
 
 ## Current contents
 
-No result record exists. Do not add one in the specification phase.
+Stored files stay separate. Do not average them.
+
+- `benchmark/results/historical/2026-12-12-v1.json` is the earlier allocation suite.
+- `benchmark/results/benchmarks.json` is the later suite. Optimisation allocated 1602 of 5438 kits, with 3836 unmet and 0 constraint violations, optimal on 50 of 50. Urgency-greedy allocated 1427, first-come 1420, and proportional 897. Solver median 9.5 ms and p95 159 ms are solver time, not API latency. This quality phase did not change those strategies and did not rerun the suite.
+- `benchmark/results/carrier-sms-2026-12-12.json` is one real carrier SMS. It is not a synthetic score.
+- Extraction files `benchmarks.json`, `extraction-heldout-c08324f.json`, `extraction-heldout-49d1092.json`, and `extraction-heldout-v3.json` use different samples. The v3 file attempted 14 of 14 fresh messages.
+- Duplicate files v1, v2, `duplicate-challenge-v2-comparison.json`, and `duplicate-challenge-v3.json` are different sets. v3 was scored once. Its gold is same village, six-hour window, and same incident.

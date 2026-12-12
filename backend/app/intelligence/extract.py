@@ -47,7 +47,8 @@ _WORDS = {
     "दस": 10, "बीस": 20, "तीस": 30,
     "ଦଶ": 10, "ବିଶ": 20, "ତିରିଶ": 30,
 }
-_KIT_MARKERS = ("relief kit", "relief kits", "किट", "କିଟ")
+_KIT_MARKERS = ("relief kit", "relief kits", "relif kit", "relif kits", "किट", "କିଟ")
+_NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ")
 
 
 def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
@@ -60,20 +61,32 @@ def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
     return found
 
 
+def _negated(text: str, start: int) -> bool:
+    window = text[max(0, start - 24) : start]
+    pattern = "|".join(re.escape(word) for word in _NEGATION)
+    return re.search(rf"(?<![\w])(?:{pattern})(?![\w])", window, flags=re.IGNORECASE) is not None
+
+
 def _explicit_kits(text: str) -> tuple[int, str] | None:
     folded = text.casefold()
+    found: list[tuple[int, str, int]] = []
     for word, quantity in _WORDS.items():
-        for marker in ("relief kits", "relief kit"):
+        for marker in ("relief kits", "relief kit", "relif kits", "relif kit"):
             phrase = f"{word} {marker}"
-            if phrase in folded:
-                return quantity, phrase
+            start = folded.find(phrase)
+            if start >= 0:
+                found.append((quantity, phrase, start))
     translated = text.translate(_INDIC_DIGITS)
-    match = re.search(r"(\d+)\s+relief\s+kits?", translated, re.IGNORECASE)
-    if match is None:
-        match = re.search(r"(\d+)\s*(?:किट|କିଟ)", translated)
-    if match is None:
+    for match in re.finditer(r"(\d+)\s+(?:relief|relif)\s+kits?", translated, re.IGNORECASE):
+        found.append((int(match.group(1)), text[match.start() : match.end()], match.start()))
+    for match in re.finditer(r"(\d+)\s*(?:किट|କିଟ)", translated):
+        found.append((int(match.group(1)), text[match.start() : match.end()], match.start()))
+    kept = [item for item in found if not _negated(text, item[2])]
+    quantities = {item[0] for item in kept}
+    if len(quantities) != 1:
         return None
-    return int(match.group(1)), text[match.start() : match.end()]
+    quantity, phrase, _start = kept[0]
+    return quantity, phrase
 
 
 def _kit_evidence(evidence: str, quantity: int) -> bool:
@@ -227,9 +240,19 @@ def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], ext
                 "becomes_kit_demand": False,
             }
         )
-    if _keyword(text, ("unsafe", "असुरक्षित")):
+    def _whole(words: tuple[str, ...]) -> bool:
+        for word in words:
+            if re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", text, flags=re.IGNORECASE):
+                return True
+        return False
+
+    unsafe = _whole(("unsafe", "असुरक्षित"))
+    safe = _whole(("safe", "सुरक्षित", "ସୁରକ୍ଷିତ", "surakhita"))
+    if unsafe and safe:
+        safety = "unknown"
+    elif unsafe:
         safety = "unsafe"
-    elif _keyword(text, ("safe", "सुरक्षित", "ସୁରକ୍ଷିତ", "surakhita")):
+    elif safe:
         safety = "safe"
     else:
         safety = "unknown"

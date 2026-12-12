@@ -31,7 +31,7 @@ Also done: Gemini extraction when configured, stored synthetic benchmarks, and b
 
 The initial Alembic revision builds the schema with SQLAlchemy `create_all` so SQLite and PostgreSQL can each keep their partial unique indexes. Existing local databases are already stamped `0001_initial`. Automated tests upgrade a fresh SQLite file. A local `psql` client is installed, and `pg_isready` found no server, so PostgreSQL runtime was not verified.
 
-Not done yet: a received carrier SMS, a funded Featherless completion, PostgreSQL runtime verification, deployment.
+Not done yet: a funded Featherless completion and deployment. One carrier SMS is recorded. PostgreSQL migrations and concurrency were checked on a temporary cluster that was then stopped.
 
 ## Remaining P0
 

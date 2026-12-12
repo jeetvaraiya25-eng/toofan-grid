@@ -1,0 +1,65 @@
+{
+  "record_type": "carrier_sms",
+  "data_origin": "carrier",
+  "synthetic_seed_database": "backend/toofan_sms_demo.db",
+  "received_at": "2026-12-12T19:58:37Z",
+  "source": "android_sms",
+  "message_data_origin": "provider",
+  "raw_text": "Synthetic Danpur needs 4 relief kits",
+  "phone_numbers_stored": false,
+  "webhook": {
+    "path": "/api/v1/webhooks/android-sms/sms",
+    "listener": "webhook_app on 127.0.0.1:8004",
+    "accepted_responses": 1,
+    "replay_observed": false,
+    "duplicate_delivery_observed": false,
+    "note": "One tunnel POST returned 200. An earlier unsigned local POST returned 401. No second carrier delivery was observed, so replay behaviour was not exercised by the phone."
+  },
+  "extraction": {
+    "extractor_label": "Language model extraction",
+    "deterministic_parser": false,
+    "status_before_review": "needs_review",
+    "village": "Synthetic Danpur",
+    "reported_kit_quantity": 4,
+    "category": "relief_kit",
+    "evidence": "4 relief kits",
+    "safety_status": "unknown",
+    "urgency": "unknown",
+    "urgency_note": "The SMS does not state an urgency. Unknown was preserved."
+  },
+  "demand": {
+    "verified_kits_before_review": 90,
+    "verified_kits_after_review": 94,
+    "verified_kit_quantity": 4,
+    "review_decision": "verify",
+    "unverified_report_changed_demand": false
+  },
+  "allocation": {
+    "http_status": 201,
+    "solver_status": "optimal",
+    "total_verified_demand_kits": 94,
+    "total_allocated_kits": 90,
+    "unmet_demand_kits": 4,
+    "inventory_kits": 205,
+    "vehicles_available": 6,
+    "vehicles_used": 6,
+    "danpur_reachable": true,
+    "danpur_allocated_kits": 0,
+    "danpur_unmet_kits": 4,
+    "bottleneck": "All six vehicles were used on other villages. Danpur is reachable. The unmet 4 kits are a fleet limit, not a stock limit."
+  },
+  "certificate": {
+    "valid": true,
+    "certificate_kind": "independent_constraint_check",
+    "proven_optimal": true,
+    "violation_count": 0,
+    "solver_status": "optimal"
+  },
+  "audit_event_types": [
+    "message_accepted",
+    "extraction_completed",
+    "report_verified",
+    "allocation_created"
+  ],
+  "limitation": "One real carrier SMS from a second phone with Wi-Fi and mobile data off. This is not a general SMS accuracy study. No duplicate webhook delivery was observed."
+}

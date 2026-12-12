@@ -9,13 +9,25 @@ from uuid import UUID
 
 from app.intelligence.villages import match_village
 
-_KITS = re.compile(r"(\d+)\s+relief\s+kits?\b", re.IGNORECASE)
+_KITS = re.compile(r"(\d+)\s+(?:relief|relif)\s+kits?\b", re.IGNORECASE)
+_NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ")
 _SAFE = re.compile(r"^\s*safe\b", re.IGNORECASE)
 
 
 def parse_explicit(text: str, villages: list[tuple[UUID, str]]) -> dict | None:
     safe = _SAFE.search(text)
-    kits = _KITS.search(text)
+    kit_matches = [
+        match
+        for match in _KITS.finditer(text)
+        if re.search(
+            r"(?<![\w])(?:" + "|".join(re.escape(word) for word in _NEGATION) + r")(?![\w])",
+            text[max(0, match.start() - 24) : match.start()],
+            flags=re.IGNORECASE,
+        )
+        is None
+    ]
+    kit_quantities = {int(match.group(1)) for match in kit_matches}
+    kits = kit_matches[0] if len(kit_quantities) == 1 else None
     if safe is None and kits is None:
         return None
     village_id = match_village(None, text, villages)

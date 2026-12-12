@@ -165,7 +165,10 @@ def complete(settings: Settings, text: str, village_names: list[str]) -> dict:
                 "none" if status is None else status,
                 attempt + 1,
             )
-            last_error = ProviderError(category, _MESSAGES.get(category, _MESSAGES["provider_error"]))
+            message = _MESSAGES.get(category, _MESSAGES["provider_error"])
+            if category == "provider_error" and isinstance(status, int):
+                message = f"Gemini rejected the extraction request (HTTP {status}). No fields were inferred."
+            last_error = ProviderError(category, message)
             if category == "quota":
                 QUOTA_EXHAUSTED = True
             if category not in {"rate_limit", "timeout"} or attempt + 1 == attempts:

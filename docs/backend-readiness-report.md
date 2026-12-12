@@ -1,6 +1,44 @@
 # Backend readiness report
 
-The SMS check below is the current record. The closure check and the first Phase 7 and 8 table stay as earlier records. Do not average extraction files.
+The quality check below is the current record. The SMS check, the closure check, and the first Phase 7 and 8 table stay as earlier records. Do not average extraction files.
+
+## Quality improvement check
+
+| Item | Evidence | Remaining limit | Status |
+| --- | --- | --- | --- |
+| Carrier SMS | `benchmark/results/carrier-sms-2026-12-12.json`. One signed delivery, Gemini extraction, human verify, demand 90 to 94, allocation 90 with 4 unmet, fleet bottleneck, certificate valid. | No second delivery was observed. Replay was not exercised by the phone. | PASS |
+| Duplicate detection | v2 comparison reproduced precision 0.9000 and recall 0.5625. Current detector on the same pairs: precision 1.0, recall 0.9375 under the old incident gold, with the only miss outside the six-hour window. Held-out v3, scored once: precision 1.0, recall 0.9375, F1 0.9677. One false negative, `h11`. | A suggestion still needs a person. Transitive closure is not applied. | PASS |
+| Gemini extraction | Prior English `provider_error` retried as rescue with 0 kits. Fresh v3: 14 of 14 schema-valid, field accuracy 14/14, 0 people-to-kit conversions. Failures would have stayed in the denominator. | The original 59/60 file is unchanged. v3 has 14 messages. | PASS |
+| Solver | Existing one-vehicle enumeration still matches. A two-warehouse enumeration matches CP-SAT. Inventory, road, and incident-demand changes block a stale approval. | The formulation was not replaced. | PASS |
+| Allocation suite | Strategies and hard constraints were unchanged, so the suite was not rerun. Published suite: optimisation 1602/3836, urgency-greedy 1427/4011, first-come 1420/4018, proportional 897/4541, 0 violations. Median 9.5 ms, p95 159 ms, solver time only. | Not a claim that optimisation wins every scenario. | PASS |
+| PostgreSQL | Fresh UTF-8 cluster on port 54340, revision `0003_android_sms_source`, then stopped. Concurrent approvals 200 and 409. Inventory, road, and incident-demand races returned 409 and left the run proposed. One webhook key stored one row. One duplicate decision won. Restart kept the approved run. | Not a hosted database. A SQL_ASCII cluster makes the driver return a bytes version string. | PASS |
+| Security | Missing signature 401, bad JSON 422, oversized body 413. Webhook-only app still omits operator routes. `pytest -q` reported 86 passed. OpenAPI lists 52 operations. | `pip-audit` was not installed in this session. Extra workers do not share the process-local solver cap. | PASS |
+
+No unresolved P0 or P1 defect was found. The backend is ready for an independent Codex audit. Featherless has no live completion. Deployment is not done. The public webhook listener on port 8004 was left running and was not restarted.
+
+### Production configuration
+
+- `APP_ENV=production` requires a PostgreSQL URL and rejects `local-dev-token`, `test-operator-token`, and `changeme`.
+- Create the database with UTF-8. SQL_ASCII makes `SHOW server_version` return bytes and the SQLAlchemy driver fails while reading it.
+- Put `SMS_GATEWAY_SIGNING_KEY` in the repository root `.env`. The listener started from `backend/` reads `../.env`. Do not commit that file.
+- Publish only `webhook_app`. Operator routes stay on a private process.
+- One Uvicorn worker is the tested deployment. The solver and inference caps are process-local.
+- Approval is not delivery. Unknown extraction fields stay unknown until a person verifies them.
+
+### Remaining findings
+
+| Class | Finding |
+| --- | --- |
+| P2 | Held-out pair `h11` was not suggested. The texts share a lane and water but not enough normalised tokens. |
+| P2 | The solver and inference caps are not shared across workers. |
+| P3 | `0002` downgrade does not turn `extraction_error` and `note` back into the original string type. |
+| P3 | The `android_sms` integration row stays `unavailable` after a confirmed carrier SMS, because the API does not infer that confirmation from a stored row. |
+| External blocker | Featherless has not completed a live call. Credits were not purchased. |
+| External blocker | The service is not deployed. The Cloudflare quick tunnel is ephemeral. |
+
+## SMS and reliability check
+
+This section was written before the carrier message and the duplicate revision. It is kept as history.
 
 ## SMS and reliability check
 
