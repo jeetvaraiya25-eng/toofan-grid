@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: design, with allocation, routing, disruptions, approval, and audit running locally.** SMS, extraction, benchmarks, deployment, and the control room are not implemented. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
+**Status: design, with allocation, the labelled SMS simulator, review, duplicate suggestions, routing, disruptions, approval, and audit running locally.** Live Featherless extraction, a received carrier SMS, benchmarks, deployment, and the control room are not verified. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
 
 If two documents disagree, fix both in the same change. Do not paper over the difference in code.
 
@@ -136,7 +136,7 @@ Languages in scope are Odia, Hindi, English, and mixtures of those. The model is
 
 Every extracted report requires human verification before it can create demand, including high-confidence output. Confidence only sorts the queue. This is stricter than "review only the uncertain rows", and it is the rule for the MVP so nothing reaches the solver unverified.
 
-If Featherless is down, times out, or returns an unusable payload, the message still stays stored. The report status is `extraction_failed`. No field is guessed.
+If Featherless is down, times out, or returns an unusable payload, the message still stays stored. The report status is `extraction_failed` unless the text matches the deterministic parser. That parser is not a language model. It recognises a leading SAFE marker and an explicit "N relief kits" phrase. A count of people, families, rescue, or medical need does not become a kit quantity. The report evidence summary says when the deterministic parser ran. No other field is guessed.
 
 ## Validation and human review
 

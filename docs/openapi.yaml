@@ -376,7 +376,7 @@ paths:
     post:
       operationId: createSimulatedMessage
       tags: [Messages]
-      summary: Ingest a labelled simulated SMS. Not a carrier delivery.
+      summary: Ingest a labelled simulated SMS. Not a carrier delivery. Without a configured model, only an explicit SAFE or relief-kit phrase is parsed, and that parser is not a language model.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:

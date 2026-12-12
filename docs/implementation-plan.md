@@ -25,15 +25,17 @@ P1 is useful after that path is real. P2 is later scope.
 
 Also done: warehouse inventory and fleet updates, CP-SAT allocation, road and inventory disruptions, revisions, comparisons, approval, and the audit list. Hypothetical disruptions do not change live stock or roads. Approval does not consume stock.
 
-Not done yet: simulator ingest, provider webhooks, extraction, review writes, benchmark runner, deployment.
+Also done: labelled SMS simulator, Twilio signature webhook (not a verified inbound SMS), human review, duplicate suggestions, and the Featherless client shell. Exotel stays unavailable. No live model extraction has been run.
+
+Not done yet: a received carrier SMS, a configured Featherless model call, benchmark runner, deployment.
 
 ## Remaining P0
 
 | Step | Work | Acceptance |
 | --- | --- | --- |
-| P0.3 | Simulator ingest with idempotency. Attempt Twilio if credentials and the vendor format are available. Otherwise keep the simulator and leave the webhook at 501 | Replay is stable. Provider traffic is labelled only when it really came from the provider |
-| P0.4 | Extraction client. Failure stores the message and does not invent fields | A down model does not create a kit count |
-| P0.5 | Review, duplicates, verification queue writes | Only verify creates kit demand. Silence stays off the demand vector |
+| P0.3 | Confirm a real inbound SMS only if a provider can deliver one. Twilio's India guideline currently says two-way SMS is not supported | Do not mark Twilio available from a key alone |
+| P0.4 | Set FEATHERLESS_API_KEY and a model id from GET /v1/models, then re-check one Odia and one Hindi message | A failed call stays extraction_failed |
+| P0.5 | Control-room review is implemented. Keep silence off the demand vector | Already the review rule |
 | P0.10 | Benchmark runner for the seeded scenarios, then the API reads those files | Until the runner writes a file, the API stays `not_run` |
 | P0.11 | Control room against the live API | Claude's work |
 | P0.12 | Deploy the working backend and frontend | Only the features that actually run. No fake scores on the deployed site |

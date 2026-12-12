@@ -10,14 +10,14 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 **Under development.** The shared contract is written. The backend serves reads, allocation, disruptions, approval, and audit locally on port 8001.
 
-Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse inventory and fleet updates, operational and hypothetical disruptions, revised plans, comparisons, approval, and audit history.
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a Twilio webhook adapter, human review, and duplicate suggestions.
 
 The following are **not** implemented:
 
 - Next.js control room or any other frontend
-- SMS sending, receiving, or the SMS simulator
-- Featherless (or any other) model calls and information extraction
-- Duplicate detection, village verification writes, or demand aggregation beyond the seeded verified kits
+- A verified live inbound SMS from a phone
+- A confirmed Featherless extraction in this environment (no API key is configured)
+- Exotel, because its inbound payload is not verified
 - Benchmark datasets, scripts, or results
 - Deployment to Vercel, Render, Railway, or any other host
 
@@ -142,10 +142,13 @@ Swagger is at `http://127.0.0.1:8001/docs`. Port 8000 is left free because anoth
 ## Limitations
 
 - There is no license file yet.
-- Extraction, the SMS simulator, the benchmark runner, and the frontend are not running.
-- The seed is synthetic. No real citizen records are stored.
-- The solver recommends kit quantities. Approval does not dispatch a vehicle or consume stock. Fairness is a soft target.
-- Duplicate handling and human review of new messages are engineering requirements. They are not running features.
+- The SMS simulator is labelled and is not a cellular carrier. Citizen SMS needs cellular connectivity and does not need mobile internet.
+- Featherless is not configured here. Without a key, only explicit SAFE and "N relief kits" phrases are parsed, and that parser is not multilingual AI.
+- Twilio's India guidelines say two-way SMS is not supported. The webhook is implemented and stays unavailable until credentials exist. No inbound SMS has been received.
+- Exotel stays unavailable. Its payload was not verified.
+- The benchmark runner and the frontend are not running.
+- The seed is synthetic. No real citizen records are stored. Phone numbers are not stored.
+- The solver recommends kit quantities. An extraction model does not. Approval does not dispatch a vehicle or consume stock. Fairness is a soft target.
 - Hackathon submission materials must follow the organiser's AI-usage disclosure rules. That disclosure is separate from Git history. Git commits use the repository owner's identity and do not carry AI co-author trailers.
 
 ## Next stage

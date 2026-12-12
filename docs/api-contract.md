@@ -425,7 +425,7 @@ Request:
 }
 ```
 
-The `extraction_failed` body is the required shape when the model call fails. A successful extraction uses the same object with `status` `needs_review`, a non-unknown confidence when the model supplied one, and `needs` entries whose `evidence` is a substring of `raw_text`. `verified_kit_quantity` stays null. `becomes_kit_demand` on a need is true only for `relief_kit`, and it means "eligible after a human verify", not "already demand".
+The `extraction_failed` body is the required shape when the model call fails and the text is not an explicit SAFE or "N relief kits" pattern. That pattern parser is deterministic, not a language model, and its `evidence_summary` says so. A successful extraction uses the same object with `status` `needs_review`, and `needs` entries whose `evidence` is a substring of `raw_text`. Model confidence stays `unknown` in the stored report because a model score is not a calibrated probability. `verified_kit_quantity` stays null. `becomes_kit_demand` on a need is true only for `relief_kit`, and it means "eligible after a human verify", not "already demand".
 
 Need object: `category`, `quantity`, `urgency`, `confidence`, `evidence`, `becomes_kit_demand`.
 
