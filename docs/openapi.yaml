@@ -2,17 +2,19 @@ openapi: 3.1.0
 info:
   title: Toofan Grid API
   version: 1.0.0
-  summary: Decision-support API for cyclone relief allocation. Not implemented.
+  summary: Decision-support API for cyclone relief allocation.
   description: |
-    Shared contract for the Toofan Grid hackathon MVP. No server implements
-    this file yet. Human-readable rules are in docs/api-contract.md.
+    Shared contract for the Toofan Grid hackathon MVP. The local FastAPI
+    process implements the read endpoints from the backend foundation.
+    Unimplemented operations stay in this file and are not exposed by that
+    process. Human-readable rules are in docs/api-contract.md.
     Benchmark examples are the not-run state. The allocation example named
     TextbookAllocationRun is the hand-worked instance in
     docs/optimization-model.md. It is not a stored run and not a benchmark result.
     Approval never means physical delivery.
 servers:
   - url: http://localhost:8000
-    description: Local backend origin. Nothing is listening in this phase.
+    description: Local backend origin.
 tags:
   - name: System
   - name: Dashboard
@@ -1555,7 +1557,7 @@ components:
       properties:
         code:
           type: string
-          enum: [validation_error, not_found, conflict, no_active_event, idempotency_conflict, unauthorized, integration_unavailable, provider_not_configured]
+          enum: [validation_error, not_found, conflict, no_active_event, idempotency_conflict, unauthorized, integration_unavailable, provider_not_configured, internal_error]
         message:
           type: string
         details:

@@ -1,4 +1,1 @@
-"""HTTP route modules.
-
-No routes are implemented.
-"""
+"""HTTP route modules for the implemented read API."""

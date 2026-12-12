@@ -106,6 +106,4 @@ If `git config` does not match this identity, stop and ask. Do not commit under 
 
 ## Current status
 
-The foundation and the Phase 2 specification are written. That includes the architecture, logical data model, REST contract, OpenAPI 3.1 file, optimisation model, benchmark methodology, frontend handoff, and implementation plan.
-
-No application functionality is implemented. There is no FastAPI app, database schema, solver, messaging adapter, benchmark result, or frontend. Update this section when a later stage changes that fact, without deleting the rules above.
+The specification is written. The backend foundation adds FastAPI, SQLAlchemy models, an Alembic migration, a synthetic seed, and the read endpoints listed in the Phase 3 task. Solver, extraction, SMS sending, benchmark execution, deployment, and the frontend are not implemented. Update this section when a later stage changes that fact, without deleting the rules above.

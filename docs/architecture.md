@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: specified, not implemented.** No service, database, solver, simulator, or control room is running. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
+**Status: design, with a backend foundation running locally.** The solver, simulator, extraction, and control room are not implemented. This document is the system design for the hackathon MVP. The HTTP contract is [api-contract.md](api-contract.md) and [openapi.yaml](openapi.yaml). The solver is [optimization-model.md](optimization-model.md). Benchmarks are [benchmark-methodology.md](benchmark-methodology.md). Frontend work uses [frontend-handoff.md](frontend-handoff.md). Build order is [implementation-plan.md](implementation-plan.md).
 
 If two documents disagree, fix both in the same change. Do not paper over the difference in code.
 

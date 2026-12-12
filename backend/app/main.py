@@ -1,0 +1,81 @@
+"""FastAPI application. The OpenAPI document served here lists implemented routes only."""
+
+import logging
+
+from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
+
+from app.config import get_settings
+from app.errors import error_body
+from app.routes import dashboard, geography, resources, system
+
+logger = logging.getLogger("toofan")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="Toofan Grid API",
+        version="0.1.0",
+        description=(
+            "Partial implementation of the v1 contract. "
+            "These routes read the database. "
+            "Allocation, extraction, messaging, and benchmarks are not implemented "
+            "and are not advertised here."
+        ),
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    )
+    app.include_router(system.router)
+    app.include_router(dashboard.router)
+    app.include_router(geography.router)
+    app.include_router(resources.router)
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(_request, exc: HTTPException) -> JSONResponse:
+        if isinstance(exc.detail, dict) and "error" in exc.detail:
+            return JSONResponse(status_code=exc.status_code, content=exc.detail)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_body("internal_error", "The request could not be completed."),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(_request, exc: RequestValidationError) -> JSONResponse:
+        details = []
+        for err in exc.errors():
+            loc = [str(part) for part in err.get("loc", []) if part not in {"body", "query", "path"}]
+            details.append({"field": ".".join(loc) or "request", "issue": err.get("msg", "invalid")})
+        return JSONResponse(
+            status_code=422,
+            content=error_body("validation_error", "Request validation failed.", details),
+        )
+
+    @app.exception_handler(OperationalError)
+    async def database_handler(_request, exc: OperationalError) -> JSONResponse:
+        logger.error("Database operation failed: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content=error_body("integration_unavailable", "The database is unavailable."),
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_handler(_request, exc: Exception) -> JSONResponse:
+        logger.error("Unhandled error: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=500,
+            content=error_body("internal_error", "The request could not be completed."),
+        )
+
+    return app
+
+
+app = create_app()

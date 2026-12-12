@@ -1,6 +1,6 @@
 # API contract
 
-**Status: specified, not implemented.** No server is listening. [openapi.yaml](openapi.yaml) is the machine-readable source of truth for paths, fields, enums, and examples. This document is the human-readable source. They describe the same contract. A mismatch is a defect in the specification, not a choice for the implementer.
+**Status: specified.** The backend foundation implements the read endpoints listed in the implementation plan. Every other operation in this contract is specified and not implemented. The running server does not advertise those operations. [openapi.yaml](openapi.yaml) is the machine-readable source of truth for paths, fields, enums, and examples. This document is the human-readable source. They describe the same contract. A mismatch is a defect in the specification, not a choice for the implementer.
 
 The frontend may generate types from the OpenAPI file. It must not invent endpoints. Cursor must not add frontend TypeScript.
 
@@ -84,6 +84,7 @@ Every error body has this shape. `details` is an empty array when there is no fi
 | 409 | `idempotency_conflict` | Same idempotency key as a stored message, different body |
 | 422 | `validation_error` | Schema, range, fairness step, urgency-weight order, or MVP size limit |
 | 501 | `provider_not_configured` | Twilio is not configured, or any Exotel call |
+| 500 | `internal_error` | Unexpected server failure. The body has no stack trace and no credentials |
 | 503 | `integration_unavailable` | Database is down, or readiness is not met |
 
 Solver infeasibility and solver timeout are not HTTP errors. `POST /api/v1/allocation-runs` returns 201 with the run and a `solver_status` of `infeasible` or `timeout`. The shipment list is empty when there is no incumbent. The server must not substitute a successful plan.

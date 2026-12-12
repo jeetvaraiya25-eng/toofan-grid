@@ -1,4 +1,6 @@
-"""Database engine, sessions, and persistence models.
+"""Database engine, sessions, and persistence models."""
 
-No database layer is implemented.
-"""
+from app.database.base import Base
+from app.database import models as models
+
+__all__ = ["Base", "models"]

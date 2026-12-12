@@ -8,13 +8,13 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 ## Development status
 
-**Under development. Specification only.**
+**Under development.** The shared contract is written, and the backend foundation is running locally.
 
-The repository contains the layout, engineering rules, and an implementation-ready contract for one vertical slice. No application code is running. The following are **not** implemented:
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an Alembic migration, a synthetic Odisha-inspired seed, and the read endpoints for health, readiness, the public overview, integrations, the dashboard, villages, the road network, warehouses, and verified demand.
+
+The following are **not** implemented:
 
 - Next.js control room or any other frontend
-- FastAPI application, routes, or schemas
-- Database models, migrations, or a live PostgreSQL / Supabase project
 - SMS sending, receiving, or the SMS simulator
 - Featherless (or any other) model calls and information extraction
 - Duplicate detection, village verification, or demand aggregation
@@ -22,7 +22,7 @@ The repository contains the layout, engineering rules, and an implementation-rea
 - Benchmark datasets, scenarios, scripts, or results
 - Deployment to Vercel, Render, Railway, or any other host
 
-No external service has been configured. No benchmark number in this repository exists, because no benchmark has been run. Simulated behaviour must stay labelled as simulated once it is built. Nothing here should be treated as a working disaster-response system.
+No external service has been configured. No benchmark number in this repository exists, because no benchmark has been run. The seed is a labelled synthetic scenario. Nothing here should be treated as a working disaster-response system.
 
 ## Intended architecture
 
@@ -40,7 +40,7 @@ Citizen SMS  →  messaging gateway  →  validation and extraction
 
 Silence from a village is an information gap that needs contact verification. It is not evidence of relief demand. Possible duplicate reports are flagged for careful review and are not silently merged. Uncertain extractions wait for a person. Resource quantities come from a solver that must honour hard constraints and must report infeasibility and fairness shortfalls explicitly. Important decisions and every allocation revision are auditable.
 
-The design and the shared contract are written. Nothing in them is deployed or executed.
+The design and the shared contract are written. The backend read API can be run locally. It is not deployed.
 
 - [docs/architecture.md](docs/architecture.md)
 - [docs/api-contract.md](docs/api-contract.md) and [docs/openapi.yaml](docs/openapi.yaml)
@@ -53,7 +53,7 @@ Persistent instructions for implementation sessions are in [AGENTS.md](AGENTS.md
 
 ## Planned technology stack
 
-These are planned choices. They are not installed in this repository yet.
+Backend runtime dependencies are listed in `backend/requirements.txt` and installed into `backend/.venv`. Frontend, solver, and messaging libraries are not installed yet.
 
 | Area | Planned technology |
 | --- | --- |
@@ -109,14 +109,45 @@ Twilio and Exotel are not selected. Featherless is not connected. No database UR
 
 When messaging work starts, local development and tests must keep working if Twilio, Exotel, Featherless, or a hosted database is unavailable. The SMS simulator used for that path must be clearly labelled and must not be described as a carrier integration.
 
+## Backend local development
+
+Run these commands from the repository. Python 3.12 is the version this backend was installed with. The virtual environment stays inside `backend/.venv`.
+
+```bash
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export APP_ENV=development
+export OPERATOR_API_TOKEN=local-dev-token
+export DATABASE_URL=sqlite:///./toofan_dev.db
+alembic upgrade head
+python -m app.seed
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Leave `DATABASE_URL` empty to use the same SQLite file. Production refuses an empty URL and refuses SQLite. A failed PostgreSQL connection stays failed.
+
+In another shell, from `backend/` with the same environment:
+
+```bash
+source .venv/bin/activate
+pytest
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/docs
+curl -H "Authorization: Bearer local-dev-token" http://127.0.0.1:8000/api/v1/dashboard/summary
+```
+
+Swagger is at `http://127.0.0.1:8000/docs`. The seed prints `seeded` the first time and `already_seeded` after that. It does not replace an existing event. `.venv` and `toofan_dev.db` are gitignored.
+
 ## Limitations
 
-- There is no install step and no run step. Dependencies have not been added.
 - There is no license file yet.
-- Geographic and synthetic data directories are empty. No real citizen records are stored.
+- The solver, extraction, SMS simulator, benchmark runner, and frontend are not running.
+- The seed is synthetic. No real citizen records are stored.
 - Solver feasibility, fairness, duplicate handling, and human review are engineering requirements. They are not running features.
 - Hackathon submission materials must follow the organiser's AI-usage disclosure rules. That disclosure is separate from Git history. Git commits use the repository owner's identity and do not carry AI co-author trailers.
 
 ## Next stage
 
-The contract is specified and the application is not built. Implementation waits for an explicit next task. Benchmark results do not exist. The numbers in the allocation example are the hand-worked textbook instance, not a solver run and not a benchmark.
+The read API is in place. Messaging, extraction, allocation, benchmarks, and deployment are still ahead. Benchmark results do not exist. The numbers in the allocation example are the hand-worked textbook instance, not a solver run and not a benchmark.

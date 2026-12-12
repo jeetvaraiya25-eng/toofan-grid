@@ -1,67 +1,76 @@
 # Implementation plan
 
-**Status: plan only.** This phase does not build the items below. The order is the remaining hackathon slice: one path from a labelled SMS to an approved, audited plan, including a simulated road change and a new plan.
+Cursor builds the backend. Claude builds the frontend from [openapi.yaml](openapi.yaml) and [frontend-handoff.md](frontend-handoff.md). Cursor does not edit `frontend/`. Contract changes update `docs/api-contract.md` and `docs/openapi.yaml` together.
 
-Cursor builds the backend. Claude builds the frontend from [openapi.yaml](openapi.yaml) and [frontend-handoff.md](frontend-handoff.md). Cursor does not edit `frontend/`. Contract changes update `docs/api-contract.md` and `docs/openapi.yaml` together before either side depends on them.
+## Priorities
 
-## P0 — essential working product
+A working demo path matters more than every optional endpoint. Keep infrastructure and documentation lean.
 
-The demo path is:
+P0 is the product an official can actually run:
 
-labelled simulation → stored message → extraction or a visible extraction failure → human verify → verified kit demand → allocation → simulated road closure → revised allocation → approval → audit list.
+- Labelled SMS simulation, plus a real provider attempt. If the provider cannot be used, the simulator stays and is labelled as a simulator.
+- Extraction or a visible extraction failure, human verification, and verified kit demand.
+- Allocation, a road disruption, a revised plan, approval, and the audit list.
+- Reproducible benchmark execution that writes real result files. The API must not invent scores before that.
+- Deployment of the working application.
 
-| Step | Work | Depends on | Acceptance |
-| --- | --- | --- | --- |
-| P0.1 | Local PostgreSQL schema for the entities in the architecture document. Seed one `demonstration` event, a few villages, two warehouses, and a small open graph. No phone column | Contract | A village with no message is `verification_required` and has no demand row |
-| P0.2 | `GET /health`, `GET /ready`, public overview, dashboard reads, integrations | P0.1 | Ready fails only when the database is down. Featherless being absent does not flip ready to false. Public overview has no message text |
-| P0.3 | Simulator `POST` with `Idempotency-Key`. Replay returns the same message. A different body with the same key returns 409 | P0.1 | Records are `data_origin: simulator`. Raw text is not in the audit payload |
-| P0.4 | Extraction client. On success, store fields and evidence quotes that are substrings. On failure, store `extraction_failed` and leave fields empty | P0.3 | A down model does not invent a village or a kit count. Status still reaches `needs_review` |
-| P0.5 | Review verify and reject. Duplicate suggest, confirm, and reject. Verification queue | P0.4 | Only `verify` creates kit demand. Confirmed duplicates use the maximum quantity. Distinct incidents sum. Rescue and medical stay visible and out of the solver vector |
-| P0.6 | Warehouse inventory and fleet patches. Road-network read | P0.1 | Negative stock is 422. Past snapshots do not change |
-| P0.7 | CP-SAT model, deterministic explanation, allocation read and create | P0.5, P0.6 | The hand-worked Ratna / Kharod / Belpada case matches the integers in the optimisation document, including objective 3267. Danpur is absent from demand. An infeasible or timeout status is stored as itself |
-| P0.8 | Operational and simulated road close and reopen. Inventory simulation. Revision from the parent snapshot. Comparison | P0.7 | A simulation does not change the live edge or live stock. The parent run's kit numbers stay. Comparison shows per-village deltas |
-| P0.9 | Approve and reject. Audit list with filters | P0.7 | Infeasible, timeout, and error runs cannot be approved. A second decision is 409. `approval_means_delivery` is false |
-| P0.10 | Benchmark endpoints return `not_run` | None | Responses contain null results. They do not contain scores from this plan or from the textbook example |
-| P0.11 | Control room pages in the handoff, against the live API or an explicit empty state | OpenAPI, and the matching P0 endpoint | Claude's work. The landing page uses only public endpoints. Evidence Lab shows the not-run state |
+P1 is useful after that path is real. P2 is later scope.
 
-P0 does not require Twilio, Exotel, OSMnx, WebSockets, or a published benchmark score. The solver unit test is part of P0. A result file under `benchmark/results/` is not.
+## Done in the backend foundation
 
-Backend and frontend can proceed in parallel after this specification. The frontend should treat every P0 endpoint as real only when the backend answers it. Until then, render the documented empty, error, and `not_run` states. Do not substitute sample allocation numbers as live data.
+- FastAPI app, configuration, CORS, errors, operator auth, health, and readiness.
+- SQLAlchemy models, initial Alembic migration, SQLite for local development, PostgreSQL when configured.
+- Idempotent synthetic Odisha-inspired seed. No allocation results and no benchmark results.
+- Read APIs backed by that database: public overview, integrations, dashboard, villages, verification queue, road network, warehouses, and verified demand.
 
-## P1 — after the core path works
+Not done yet: simulator ingest, provider webhooks, extraction, review writes, solver, disruption writes, benchmark runner, deployment.
+
+## Remaining P0
+
+| Step | Work | Acceptance |
+| --- | --- | --- |
+| P0.3 | Simulator ingest with idempotency. Attempt Twilio if credentials and the vendor format are available. Otherwise keep the simulator and leave the webhook at 501 | Replay is stable. Provider traffic is labelled only when it really came from the provider |
+| P0.4 | Extraction client. Failure stores the message and does not invent fields | A down model does not create a kit count |
+| P0.5 | Review, duplicates, verification queue writes | Only verify creates kit demand. Silence stays off the demand vector |
+| P0.6 | Warehouse inventory and fleet updates | Negative stock is rejected. Old snapshots stay |
+| P0.7 | CP-SAT allocation, including the hand-worked textbook case as a unit test | Objective 3267 is asserted by the test, not published as a benchmark |
+| P0.8 | Road and inventory disruption, revision, comparison | Simulation does not change live state. Parent quantities stay |
+| P0.9 | Approval and audit list | Infeasible runs cannot be approved. Approval is not delivery |
+| P0.10 | Benchmark runner for the seeded scenarios, then the API reads those files | Until the runner writes a file, the API stays `not_run` |
+| P0.11 | Control room against the live API | Claude's work |
+| P0.12 | Deploy the working backend and frontend | Only the features that actually run. No fake scores on the deployed site |
+
+## P1
 
 | Item | Why it waits |
 | --- | --- |
-| Seeded benchmark runner for `balanced-01`, `shortage-01`, and `closure-01`, writing real files the API can read | The demo must not be blocked on a scoreboard, and the files must come from the runner |
-| `extraction-01` and `duplicates-01` fixtures and scores | Needs the extraction client and a real model call, or an explicit `failed` record |
-| Twilio inbound webhook with signature validation | Availability and credentials are not verified. The simulator covers the demo |
-| Optional paraphrase of the allocation explanation | Only with an automatic check that every integer matches the run |
-| Map styling for open versus closed edges, and charts for a real benchmark file | Depends on P0 data and a real result file |
+| Extraction and duplicate benchmark fixtures | Needs the real extractor or an explicit failed record |
+| Optional paraphrase of the allocation explanation | Only with a check that every integer matches the run |
+| Charts of a real benchmark file | Needs P0.10 output |
 
-## P2 — later
+## P2
 
 | Item | Boundary |
 | --- | --- |
 | Exotel, after the vendor payload is verified | Do not invent the form fields |
-| Multi-stop routing | The MVP explanation must not call direct trips a full routing solution |
-| More than one relief commodity | Rescue and medical would need their own units and constraints |
-| More than 30 villages or a live OpenStreetMap extract | Needs a stated limit change and a data source |
-| WebSockets, multi-user accounts, and multiple active events | Polling and one operator are enough for the hackathon |
-| Hosted deployment | Only when explicitly requested |
+| Multi-stop routing | The MVP is one direct trip per vehicle |
+| More than one relief commodity | Rescue and medical stay visible and out of the kit model |
+| Larger graphs or a live map extract | Needs an explicit limit change |
+| WebSockets, multi-user accounts, multiple active events | Polling and one operator are enough for now |
 
 ## Out of scope
 
-- Autonomous dispatch or any approval that means a vehicle has been sent.
+- Autonomous dispatch, or approval that means a vehicle was sent.
 - Treating silence as kit demand.
-- Letting a language model choose allocation quantities.
-- Hardcoded solver output, hardcoded benchmark tables, or sample JSON presented as a live run.
+- Letting a language model choose quantities.
+- Hardcoded solver output or sample JSON presented as a live run.
 - Storing or logging phone numbers.
 
 ## Parallel boundary
 
-| Owner | May change | Must not change in this product split |
+| Owner | May change | Must not change |
 | --- | --- | --- |
 | Cursor | `backend/`, `benchmark/`, `data/`, `docs/`, root project files | `frontend/` |
-| Claude | `frontend/` and frontend environment examples | Backend solver behaviour. If the API is wrong, ask for a contract change rather than coding around it |
+| Claude | `frontend/` | Backend solver behaviour. Ask for a contract change instead of coding around a wrong API |
 
-Suggested frontend routes, which Claude may rename if the navigation labels stay clear: `/`, `/control-room`, `/intelligence`, `/villages/[villageId]`, `/resources`, `/optimisation`, `/disruptions`, `/evidence`, `/audit`.
+Suggested frontend routes: `/`, `/control-room`, `/intelligence`, `/villages/[villageId]`, `/resources`, `/optimisation`, `/disruptions`, `/evidence`, `/audit`.

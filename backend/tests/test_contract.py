@@ -1,0 +1,150 @@
+"""Compare the live read API with the shared OpenAPI contract.
+
+Unimplemented operations are absent from the running schema. That absence is
+not claimed as compliance.
+"""
+
+from pathlib import Path
+
+import yaml
+from openapi_spec_validator import validate
+
+from app.seed import BELPADIA_ID, PURI_WAREHOUSE_ID, RATNAPUR_ID
+from tests.conftest import AUTH
+
+CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "openapi.yaml"
+
+IMPLEMENTED = {
+    "/health": "Health",
+    "/ready": "Ready",
+    "/api/v1/public/overview": "PublicOverview",
+    "/api/v1/integrations": "IntegrationList",
+    "/api/v1/dashboard/summary": "DashboardSummary",
+    "/api/v1/disaster-events/active": "DisasterEventEnvelope",
+    "/api/v1/dashboard/village-statistics": "VillageStatistics",
+    "/api/v1/dashboard/resources": "DashboardResources",
+    "/api/v1/dashboard/activity": "AuditPage",
+    "/api/v1/villages": "VillagePage",
+    "/api/v1/villages/{village_id}": "VillageDetail",
+    "/api/v1/villages/{village_id}/reports": "ExtractedReportPage",
+    "/api/v1/villages/{village_id}/demand": "VillageDemand",
+    "/api/v1/verification-queue": "VerificationQueue",
+    "/api/v1/road-network": "RoadNetwork",
+    "/api/v1/warehouses": "WarehousePage",
+    "/api/v1/warehouses/{warehouse_id}": "Warehouse",
+    "/api/v1/demand/verified": "VerifiedDemand",
+}
+
+
+def _resolve(spec, schema):
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[-1]
+        return spec["components"]["schemas"][name]
+    return schema
+
+
+def _assert_shape(spec, schema, payload, path):
+    schema = _resolve(spec, schema)
+    if "const" in schema:
+        assert payload == schema["const"], path
+        return
+    if "enum" in schema:
+        assert payload in schema["enum"], path
+        return
+    if "oneOf" in schema:
+        if payload is None and any(item.get("type") == "null" for item in schema["oneOf"]):
+            return
+        branches = [item for item in schema["oneOf"] if item.get("type") != "null"]
+        assert len(branches) == 1, path
+        _assert_shape(spec, branches[0], payload, path)
+        return
+    if schema.get("type") == "array":
+        assert isinstance(payload, list), path
+        for index, item in enumerate(payload):
+            _assert_shape(spec, schema["items"], item, f"{path}[{index}]")
+        return
+    if schema.get("format") == "date-time":
+        assert isinstance(payload, str) and payload.endswith("Z"), path
+        return
+    if schema.get("format") == "uuid":
+        assert isinstance(payload, str), path
+        return
+    if schema.get("type") == "object" or "properties" in schema:
+        assert isinstance(payload, dict), path
+        properties = schema.get("properties", {})
+        required = set(schema.get("required", []))
+        assert required <= set(payload), path
+        if schema.get("additionalProperties") is False:
+            assert set(payload) <= set(properties), path
+        for key, value in payload.items():
+            if key in properties and value is not None:
+                _assert_shape(spec, properties[key], value, f"{path}.{key}")
+            elif key in properties and value is None:
+                _assert_shape(spec, properties[key], value, f"{path}.{key}")
+        return
+
+
+def test_contract_file_is_valid_openapi():
+    spec = yaml.safe_load(CONTRACT.read_text())
+    validate(spec)
+    missing = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+                name = ref.rsplit("/", 1)[-1]
+                if name not in spec["components"]["schemas"]:
+                    missing.append(name)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(spec)
+    assert missing == []
+    assert "/api/v1/allocation-runs" in spec["paths"]
+
+
+def test_running_schema_lists_only_implemented_routes(seeded):
+    live = seeded.get("/openapi.json").json()
+    assert set(live["paths"]) == set(IMPLEMENTED)
+    assert "/api/v1/allocation-runs" not in live["paths"]
+    assert "/api/v1/messages/simulations" not in live["paths"]
+
+
+def test_live_payloads_match_contract_required_fields(seeded):
+    spec = yaml.safe_load(CONTRACT.read_text())
+    calls = {
+        "/health": seeded.get("/health"),
+        "/ready": seeded.get("/ready"),
+        "/api/v1/public/overview": seeded.get("/api/v1/public/overview"),
+        "/api/v1/integrations": seeded.get("/api/v1/integrations", headers=AUTH),
+        "/api/v1/dashboard/summary": seeded.get("/api/v1/dashboard/summary", headers=AUTH),
+        "/api/v1/disaster-events/active": seeded.get("/api/v1/disaster-events/active", headers=AUTH),
+        "/api/v1/dashboard/village-statistics": seeded.get(
+            "/api/v1/dashboard/village-statistics", headers=AUTH
+        ),
+        "/api/v1/dashboard/resources": seeded.get("/api/v1/dashboard/resources", headers=AUTH),
+        "/api/v1/dashboard/activity": seeded.get("/api/v1/dashboard/activity", headers=AUTH),
+        "/api/v1/villages": seeded.get("/api/v1/villages", headers=AUTH),
+        "/api/v1/villages/{village_id}": seeded.get(f"/api/v1/villages/{RATNAPUR_ID}", headers=AUTH),
+        "/api/v1/villages/{village_id}/reports": seeded.get(
+            f"/api/v1/villages/{RATNAPUR_ID}/reports", headers=AUTH
+        ),
+        "/api/v1/villages/{village_id}/demand": seeded.get(
+            f"/api/v1/villages/{BELPADIA_ID}/demand", headers=AUTH
+        ),
+        "/api/v1/verification-queue": seeded.get("/api/v1/verification-queue", headers=AUTH),
+        "/api/v1/road-network": seeded.get("/api/v1/road-network", headers=AUTH),
+        "/api/v1/warehouses": seeded.get("/api/v1/warehouses", headers=AUTH),
+        "/api/v1/warehouses/{warehouse_id}": seeded.get(
+            f"/api/v1/warehouses/{PURI_WAREHOUSE_ID}", headers=AUTH
+        ),
+        "/api/v1/demand/verified": seeded.get("/api/v1/demand/verified", headers=AUTH),
+    }
+    for path, response in calls.items():
+        assert response.status_code == 200, path
+        schema = spec["components"]["schemas"][IMPLEMENTED[path]]
+        _assert_shape(spec, schema, response.json(), path)
