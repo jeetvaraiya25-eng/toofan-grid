@@ -333,8 +333,7 @@ def test_seeded_allocation_replan_approval_and_audit(seeded):
         headers=AUTH,
         json={"decision": "approve", "actor_label": "District official"},
     )
-    assert simulation_approval.status_code == 200
-    assert simulation_approval.json()["approval_means_delivery"] is False
+    assert simulation_approval.status_code == 409
     assert _warehouse_kits(seeded, PURI_WAREHOUSE_ID) == puri_before
 
     operational = seeded.post(

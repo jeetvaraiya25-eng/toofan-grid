@@ -143,7 +143,10 @@ def _proportional_caps(problem: SolveInput) -> dict[str, int]:
 
 
 def proportional(problem: SolveInput, village_order: list[str]) -> SolveResult:
-    return allocate(problem, village_order, _proportional_caps(problem), leftover=False)
+    caps = _proportional_caps(problem)
+    # Larger quotas go first so an early small village does not consume the only trip.
+    ordered = sorted(village_order, key=lambda village_id: (caps.get(village_id, 0), village_id), reverse=True)
+    return allocate(problem, ordered, caps, leftover=False)
 
 
 def urgency_greedy(problem: SolveInput, village_order: list[str]) -> SolveResult:

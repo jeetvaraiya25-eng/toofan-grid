@@ -1,6 +1,6 @@
 # API contract
 
-**Status: specified.** The backend foundation implements the read endpoints listed in the implementation plan. Every other operation in this contract is specified and not implemented. The running server does not advertise those operations. [openapi.yaml](openapi.yaml) is the machine-readable source of truth for paths, fields, enums, and examples. This document is the human-readable source. They describe the same contract. A mismatch is a defect in the specification, not a choice for the implementer.
+**Status: implemented by the backend, except vendor paths that still return 501.** [openapi.yaml](openapi.yaml) is the machine-readable source of truth for paths, fields, enums, and examples. This document is the human-readable source. They describe the same contract. A mismatch is a defect in the specification, not a choice for the implementer. Exotel stays unimplemented until its payload is verified. Twilio stays closed without credentials.
 
 The frontend may generate types from the OpenAPI file. It must not invent endpoints. Cursor must not add frontend TypeScript.
 
@@ -134,7 +134,7 @@ JSON examples that contain Ratna, Kharod, Belpada, 14 allocated kits, or objecti
 | Disruption status | `hypothetical`, `applied`, `superseded` |
 | Integration state | `available`, `unavailable`, `not_configured` |
 | Benchmark status | `not_run`, `available`, `failed` |
-| Audit event type | `message_accepted`, `message_replayed`, `extraction_completed`, `extraction_failed`, `report_verified`, `report_rejected`, `duplicate_confirmed`, `duplicate_rejected`, `inventory_updated`, `fleet_updated`, `road_closed`, `road_reopened`, `inventory_simulated`, `allocation_created`, `allocation_approved`, `allocation_rejected`, `allocation_revised` |
+| Audit event type | `message_accepted`, `message_replayed`, `extraction_completed`, `extraction_failed`, `report_verified`, `report_rejected`, `report_corrected`, `duplicate_confirmed`, `duplicate_rejected`, `inventory_updated`, `fleet_updated`, `road_closed`, `road_reopened`, `inventory_simulated`, `allocation_created`, `allocation_approved`, `allocation_rejected`, `allocation_revised` |
 
 Duplicate suggestions use this score, rounded like other ratios. `q1` and `q2` are the reported kit quantities:
 
@@ -499,9 +499,11 @@ Verify request:
 }
 ```
 
-`verify` requires `village_id`, `safety_status`, `urgency`, `verified_kit_quantity` (>= 0), and `reviewer_label` (1 to 80 characters). `other_needs` may be empty and must not contain `relief_kit`. Kit quantity is only `verified_kit_quantity`.
+`verify` requires `village_id`, `safety_status`, `urgency`, `verified_kit_quantity` (>= 0 and <= 10000), and `reviewer_label` (1 to 80 characters). `other_needs` may be empty and must not contain `relief_kit`. Kit quantity is only `verified_kit_quantity`. A village total above 10000 verified kits is rejected and nothing is truncated.
 
 `reject` requires `decision` and `reviewer_label` only.
+
+`correct` changes the kit quantity on a report that is already `verified`. It does not move the village. The audit event is `report_corrected`. Earlier proposals stay proposed until a later read shows they are stale.
 
 200 returns:
 
@@ -537,7 +539,7 @@ Auth: operator.
 
 `decision` is `confirm_same` or `reject_distinct`.
 
-200 returns the updated `DuplicateCandidate`. Confirming links the two reports to one incident and sets that incident's verified kit quantity to the maximum of the verified quantities already present. It does not sum them and does not verify an unreviewed report. Rejecting leaves two incidents if they already exist.
+200 returns the updated `DuplicateCandidate`. Confirming links the two reports only when both are verified, they name the same village, and every report already in that incident agrees. The incident quantity is the maximum verified quantity, not the sum. A stale suggestion, a cross-village pair, or a reject that would contradict an existing confirmation returns 409 and does not change demand. Rejecting two reports that are not already one incident leaves them separate.
 
 409 if `status` is not `suggested`. 404 if the id is unknown.
 

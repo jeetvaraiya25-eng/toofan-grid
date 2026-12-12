@@ -55,6 +55,17 @@ def _public_record(record: dict) -> dict:
     return {key: record[key] for key in keys}
 
 
+def _note(payload: dict, fallback: str) -> str:
+    note = payload.get("limitations") or fallback
+    extra = results_path().parent / "benchmarks-2026-12-13-proportional-order.json"
+    if extra.exists():
+        note += (
+            " A later 50-scenario file, benchmarks-2026-12-13-proportional-order.json, "
+            "uses descending Hamilton order and does not replace these rows."
+        )
+    return note
+
+
 def index() -> dict:
     payload = _load()
     if payload is None:
@@ -72,7 +83,7 @@ def index() -> dict:
         "git_revision": payload.get("git_revision"),
         "strategies": list(STRATEGIES),
         "generated_at": payload.get("generated_at"),
-        "note": payload.get("limitations") or "Stored synthetic benchmark results.",
+        "note": _note(payload, "Stored synthetic benchmark results."),
     }
 
 
@@ -83,7 +94,7 @@ def results() -> dict:
     return {
         "status": "available",
         "results": [_public_record(record) for record in payload["records"]],
-        "note": payload.get("limitations") or "Stored synthetic benchmark results.",
+        "note": _note(payload, "Stored synthetic benchmark results."),
     }
 
 
@@ -95,7 +106,10 @@ def comparisons() -> dict:
     return {
         "status": "available",
         "comparisons": rows,
-        "note": "Allocation strategy rows from the stored synthetic run. A missing metric is null, not zero.",
+        "note": _note(
+            payload,
+            "Allocation strategy rows from the stored synthetic run. A missing metric is null, not zero.",
+        ),
     }
 
 

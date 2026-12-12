@@ -10,16 +10,18 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 **Under development.** The shared contract is written. The backend serves reads, allocation, disruptions, approval, and audit locally on port 8001.
 
-Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, an explicit Alembic migration, a synthetic Odisha-inspired seed, the Phase 3 read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a structured SMS parser, a Twilio webhook adapter, human review, duplicate suggestions, Gemini extraction, allocation explanations, bottleneck notes, counterfactual solves, solution certificates, verification priority, and stored synthetic benchmark reads.
+Implemented in `backend/`: FastAPI, configuration, SQLAlchemy models, Alembic revisions through `0004_objective_bigint`, a synthetic Odisha-inspired seed, the read endpoints, OR-Tools CP-SAT allocation, NetworkX shortest paths, warehouse updates, disruptions, revisions, approval, audit history, the labelled SMS simulator, a structured SMS parser, a Twilio webhook adapter, human review, duplicate suggestions, Gemini extraction, allocation explanations, bottleneck notes, counterfactual solves, solution certificates, verification priority, and stored synthetic benchmark reads.
+
+One carrier SMS was received on 12 December 2026 and is recorded, without a phone number, in `benchmark/results/carrier-sms-2026-12-12.json`. That record is historical. It does not mean a gateway is online now. The listener that received it was left running and has not been restarted onto the later code.
 
 The following are **not** implemented or **not** verified:
 
 - Next.js control room or any other frontend
-- A verified live inbound SMS from a phone
+- A second carrier SMS, or a replay of the first one from the phone
 - A confirmed Featherless completion (an earlier call returned HTTP 402; it was not purchased or retried)
 - Exotel, because its inbound payload is not verified
-- PostgreSQL as the running API database (a temporary local cluster passed migration checks, then was stopped)
-- The remaining 17 held-out Gemini messages, which hit a rate limit
+- A hosted PostgreSQL database (temporary local UTF-8 clusters passed migration checks, then were stopped)
+- A new live Gemini evaluation in this remediation (no credits were purchased)
 - Deployment to Vercel, Render, Railway, or any other host
 
 Stored benchmark numbers come from `benchmark/run_benchmarks.py`. They are synthetic. The seed is a labelled synthetic scenario. Nothing here should be treated as a working disaster-response system.

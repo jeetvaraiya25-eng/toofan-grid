@@ -35,6 +35,7 @@ class PublicAllocationRef(APIModel):
     id: ApiUuid
     solver_status: str
     approval_status: str
+    mode: str
     created_at: UtcDateTime
 
 

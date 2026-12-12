@@ -22,6 +22,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    remaining = bind.exec_driver_sql(
+        "SELECT COUNT(*) FROM incoming_messages WHERE source = 'android_sms'"
+    ).scalar()
+    if remaining:
+        raise RuntimeError("Cannot downgrade while an android_sms message is stored.")
     with op.batch_alter_table("incoming_messages") as batch:
         batch.drop_constraint("ck_message_source", type_="check")
         batch.create_check_constraint("ck_message_source", _OLD)

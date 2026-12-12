@@ -38,15 +38,21 @@ def run_migrations_online() -> None:
     if _database_url().startswith("sqlite"):
 
         @event.listens_for(connectable, "connect")
-        def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
+        def _sqlite_batch_without_enforced_foreign_keys(dbapi_connection, _connection_record) -> None:
+            # Batch rebuilds drop a table that other rows reference. Enforcement
+            # is checked explicitly after the migration instead.
             cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA foreign_keys=OFF")
             cursor.close()
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
+            if connection.dialect.name == "sqlite":
+                broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise RuntimeError(f"SQLite foreign_key_check failed after migration: {broken[:5]}")
 
 
 if context.is_offline_mode():

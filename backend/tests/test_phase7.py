@@ -46,7 +46,7 @@ def test_null_model_fields_stay_reviewable_and_do_not_invent_kits(monkeypatch):
 
     settings = Settings(ai_provider="gemini", gemini_api_key="test-key", gemini_model="mock-model")
     result = extract_message("30 people are trapped", [], settings=settings)
-    assert result["status"] == "needs_review"
+    assert result["status"] == "extraction_failed"
     assert result["reported_kit_quantity"] == 0
     assert result["extractor"] == "gemini"
 

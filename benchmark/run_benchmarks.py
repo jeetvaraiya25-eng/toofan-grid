@@ -66,7 +66,7 @@ def _metrics(problem: SolveInput, result, replanning_ms):
     return {
         "critical_demand_coverage_ratio": coverage_ratio(critical_allocated, critical_demand),
         "total_demand_coverage_ratio": coverage_ratio(allocated, demand),
-        "worst_served_village_coverage_ratio": coverage_ratio(0, 1) and (round(min(ratios), 4) if ratios else None),
+        "worst_served_village_coverage_ratio": round(min(ratios), 4) if ratios else None,
         "fairness_shortfall_kits": sum(result.shortfall.values()),
         "estimated_travel_time_min": sum(item.travel_time_min * item.trips for item in result.shipments),
         "constraint_violation_count": len(result.violations),

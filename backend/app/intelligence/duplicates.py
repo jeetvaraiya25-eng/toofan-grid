@@ -60,6 +60,7 @@ _STOP = {
     "relief", "kit", "kits", "village", "synthetic", "please", "thanks", "thank", "kindly",
     "send", "request", "same", "again", "after", "near", "by", "with", "from", "this", "that",
     "one", "another", "is", "are", "was", "were", "still", "because", "required", "asked",
+    "has", "have", "had", "rose", "rising", "entered", "water",
     "ke", "ki", "ka", "ko", "se", "mein", "par", "aur", "hai", "hain", "chahiye", "chahe",
     "paas", "pas", "re", "darkar", "darkaar", "pain",
     "के", "की", "का", "को", "से", "में", "पर", "और", "है", "हैं", "चाहिए", "पास",
@@ -101,7 +102,10 @@ def _identity_markers(tokens: list[str]) -> set[str]:
     for index, token in enumerate(tokens):
         if token in _PREFIX and index + 1 < len(tokens):
             nxt = tokens[index + 1]
-            if nxt in _STOP or nxt in _FACILITY:
+            if nxt in _FACILITY:
+                continue
+            # A one-letter household or lane label is an identity, even though "a" is otherwise a stopword.
+            if nxt in _STOP and len(nxt) != 1:
                 continue
             found.add(f"{token}:{nxt}")
     return found
@@ -110,7 +114,7 @@ def _identity_markers(tokens: list[str]) -> set[str]:
 def _content_tokens(tokens: list[str]) -> set[str]:
     kept = set()
     for token in tokens:
-        if token in _STOP or token in _PREFIX or token.isdigit():
+        if token in _STOP or token.isdigit():
             continue
         kept.add(token)
     return kept
@@ -160,6 +164,10 @@ def should_suggest(quantity_left: int, quantity_right: int, text_left: str, text
     shared = left_content & right_content
     same_identity = bool(left_identity) and left_identity == right_identity
     same_place = bool(left_places) and left_places == right_places and not (bool(left_conflict) ^ bool(right_conflict))
+    left_specific = left_content - set(_PREFIX)
+    right_specific = right_content - set(_PREFIX)
+    if not same_identity and not same_place and (left_specific - right_specific) and (right_specific - left_specific):
+        return False, score, overlap
     if not shared and not same_identity and not same_place:
         return False, score, overlap
     token_j = _jaccard(left_content, right_content)
@@ -306,11 +314,42 @@ class DuplicateConflict(Exception):
     """Confirming this pair would join reports a person already kept distinct."""
 
 
+def _load_reports(db: Session, report_ids: set[UUID]) -> list[ExtractedReport]:
+    reports = []
+    for report_id in report_ids:
+        report = db.get(ExtractedReport, report_id)
+        if report is not None:
+            reports.append(report)
+    return reports
+
+
+def _full_membership(db: Session, seed: set[UUID]) -> set[UUID]:
+    """Include every report that already shares an incident with the confirmed group."""
+    members = set(seed)
+    changed = True
+    while changed:
+        changed = False
+        for report in _load_reports(db, members):
+            if report.incident_id is None:
+                continue
+            for sibling_id in db.scalars(
+                select(ExtractedReport.id).where(ExtractedReport.incident_id == report.incident_id)
+            ).all():
+                if sibling_id not in members:
+                    members.add(sibling_id)
+                    changed = True
+    return members
+
+
 def confirm_candidate(db: Session, candidate: DuplicateCandidate) -> None:
     left = db.get(ExtractedReport, candidate.report_a_id)
     right = db.get(ExtractedReport, candidate.report_b_id)
-    if left is None or right is None or left.village_id is None:
-        return
+    if left is None or right is None:
+        raise DuplicateConflict("This suggestion is stale. One of the reports no longer exists.")
+    if left.status != "verified" or right.status != "verified":
+        raise DuplicateConflict("Both reports must still be verified before they can be merged.")
+    if left.village_id is None or left.village_id != right.village_id:
+        raise DuplicateConflict("These reports are not in the same village. Distinct demand was left unchanged.")
     confirmed = list(
         db.scalars(
             select(DuplicateCandidate).where(
@@ -321,7 +360,15 @@ def confirm_candidate(db: Session, candidate: DuplicateCandidate) -> None:
     )
     pairs = [(row.report_a_id, row.report_b_id) for row in confirmed]
     pairs.append((candidate.report_a_id, candidate.report_b_id))
-    members = _component(candidate.report_a_id, pairs)
+    members = _full_membership(db, _component(candidate.report_a_id, pairs))
+    reports = _load_reports(db, members)
+    if len(reports) != len(members):
+        raise DuplicateConflict("This suggestion is stale. A report in the incident group is missing.")
+    villages = {report.village_id for report in reports}
+    if len(villages) != 1 or None in villages:
+        raise DuplicateConflict("This group spans more than one village. It was not merged.")
+    if any(report.status != "verified" for report in reports):
+        raise DuplicateConflict("Every report in the incident group must still be verified.")
     rejected = list(
         db.scalars(
             select(DuplicateCandidate).where(
@@ -336,3 +383,22 @@ def confirm_candidate(db: Session, candidate: DuplicateCandidate) -> None:
                 "These reports cannot be merged. A person already marked a pair in this group as distinct."
             )
     recompute_incident(db, members, left.village_id, candidate.disaster_event_id)
+
+
+def already_one_incident(db: Session, candidate: DuplicateCandidate) -> bool:
+    left = db.get(ExtractedReport, candidate.report_a_id)
+    right = db.get(ExtractedReport, candidate.report_b_id)
+    if left is None or right is None:
+        return False
+    if left.incident_id is not None and left.incident_id == right.incident_id:
+        return True
+    confirmed = list(
+        db.scalars(
+            select(DuplicateCandidate).where(
+                DuplicateCandidate.disaster_event_id == candidate.disaster_event_id,
+                DuplicateCandidate.status == "confirmed_same",
+            )
+        ).all()
+    )
+    pairs = [(row.report_a_id, row.report_b_id) for row in confirmed]
+    return right.id in _component(left.id, pairs) and bool(pairs)

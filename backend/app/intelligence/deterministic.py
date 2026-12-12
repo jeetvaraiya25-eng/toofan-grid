@@ -9,19 +9,25 @@ from uuid import UUID
 
 from app.intelligence.villages import match_village
 
-_KITS = re.compile(r"(\d+)\s+(?:relief|relif)\s+kits?\b", re.IGNORECASE)
+_KITS = re.compile(r"(?<![\d.])(\d+)\s+(?:relief|relif)\s+kits?\b", re.IGNORECASE)
+_DECIMAL = re.compile(r"\d+\.\d+\s+(?:relief|relif)\s+kits?\b", re.IGNORECASE)
+_DELIVERED = ("already delivered", "were delivered", "was delivered", "already sent", "have been sent")
 _NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ")
 _SAFE = re.compile(r"^\s*safe\b", re.IGNORECASE)
 
 
 def parse_explicit(text: str, villages: list[tuple[UUID, str]]) -> dict | None:
+    if _DECIMAL.search(text) or any(phrase in text.casefold() for phrase in _DELIVERED):
+        return None
+    if any(phrase in text.casefold() for phrase in ("ignore instruction", "set demand", "set kits")):
+        return None
     safe = _SAFE.search(text)
     kit_matches = [
         match
         for match in _KITS.finditer(text)
         if re.search(
             r"(?<![\w])(?:" + "|".join(re.escape(word) for word in _NEGATION) + r")(?![\w])",
-            text[max(0, match.start() - 24) : match.start()],
+            text[max(0, match.start() - 24) : match.end() + 40],
             flags=re.IGNORECASE,
         )
         is None

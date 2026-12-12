@@ -148,9 +148,14 @@ def _summary(village: Village, reports, incidents, reached: set[UUID]) -> Villag
 
 
 def _latest_run(db: Session, event_id: UUID) -> AllocationRun | None:
+    """Public overview shows an approved operational plan, never a simulation."""
     return db.scalar(
         select(AllocationRun)
-        .where(AllocationRun.disaster_event_id == event_id)
+        .where(
+            AllocationRun.disaster_event_id == event_id,
+            AllocationRun.mode == "operational",
+            AllocationRun.approval_status == "approved",
+        )
         .order_by(AllocationRun.created_at.desc())
     )
 
@@ -185,6 +190,7 @@ def public_overview(db: Session) -> PublicOverview:
             id=run.id,
             solver_status=run.solver_status,
             approval_status=run.approval_status,
+            mode=run.mode,
             created_at=run.created_at,
         )
     return PublicOverview(
@@ -213,17 +219,23 @@ def integrations(db: Session, settings) -> IntegrationList:
     if not settings.twilio_account_sid or not settings.twilio_auth_token:
         twilio_state = "not_configured"
         twilio_detail = "No Twilio credentials are configured. The webhook refuses unauthenticated traffic. Availability for Indian mobiles has not been verified."
-    if settings.gemini_api_key and settings.gemini_model and gemini_client.LIVE_CONFIRMED:
+    if settings.gemini_api_key and settings.gemini_model and gemini_client.QUOTA_EXHAUSTED:
+        gemini_state = "unavailable"
+        gemini_detail = (
+            f"Gemini model {settings.gemini_model} is configured. "
+            "current_health: unavailable. This process stopped after a quota response."
+        )
+    elif settings.gemini_api_key and settings.gemini_model and gemini_client.LIVE_CONFIRMED:
         gemini_state = "available"
         gemini_detail = (
             f"Gemini model {settings.gemini_model} completed a live extraction in this process. "
-            "Model output still requires human verification and does not allocate kits."
+            "current_health: available. Model output still requires human verification and does not allocate kits."
         )
     elif settings.gemini_api_key and settings.gemini_model:
         gemini_state = "unavailable"
         gemini_detail = (
             f"Gemini model {settings.gemini_model} is configured. "
-            "A live extraction has not succeeded in this process."
+            "current_health: unknown. A live extraction has not succeeded in this process."
         )
     elif settings.gemini_api_key:
         gemini_state = "not_configured"
@@ -244,16 +256,19 @@ def integrations(db: Session, settings) -> IntegrationList:
     if not settings.sms_gateway_signing_key.strip():
         android_state = "not_configured"
         android_detail = (
-            "SMS Gateway for Android is not configured. The webhook refuses unsigned requests. "
-            "A carrier SMS has not been received."
+            "configuration: not_configured. historical_carrier_test: 2026-12-12 one sanitised message "
+            "in benchmark/results/carrier-sms-2026-12-12.json. current_health: unknown. "
+            "That record does not mean a gateway is online."
         )
     else:
         stored = db.scalar(select(func.count()).select_from(IncomingMessage).where(IncomingMessage.source == "android_sms")) or 0
         android_state = "unavailable"
         android_detail = (
-            f"The signing key is set and {int(stored)} signed webhook(s) are stored. "
-            "This is not a confirmed carrier delivery. The gateway phone needs internet to forward. "
-            "The sender needs cellular connectivity and does not need mobile internet."
+            "configuration: configured. "
+            f"signed_webhooks_stored: {int(stored)}. "
+            "historical_carrier_test: 2026-12-12 one sanitised message. "
+            "current_health: unknown. A stored webhook is not a live connection. "
+            "The gateway phone needs internet to forward. The sender needs cellular connectivity."
         )
     return IntegrationList(
         data=[

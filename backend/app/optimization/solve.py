@@ -19,6 +19,20 @@ from app.optimization.types import (
 from app.optimization.validate import validate_solution
 
 
+def _objective_matches(reported: float, exact: int) -> bool:
+    """Compare the solver float with the integer objective rebuilt from decisions.
+
+    Every integer above 2^53 is not representable in binary64. A one-ulp gap is
+    still the same mathematical objective. A larger gap is a mismatch.
+    """
+    if reported is None or exact < 0:
+        return False
+    if exact <= 2**53:
+        return int(round(reported)) == exact
+    ulp = 2 ** max(0, exact.bit_length() - 53)
+    return abs(reported - exact) <= ulp
+
+
 def validate_input(problem: SolveInput) -> None:
     details: list[dict] = []
     if len(problem.villages) > MAX_VILLAGES:
@@ -233,8 +247,7 @@ def solve(problem: SolveInput) -> SolveResult:
     violations = tuple(validate_solution(problem, result))
     if violations:
         return _empty("error", elapsed_ms, violations, coeffs)
-    reported = int(round(solver.objective_value))
-    if reported != objective:
+    if not _objective_matches(solver.objective_value, objective):
         return _empty(
             "error",
             elapsed_ms,

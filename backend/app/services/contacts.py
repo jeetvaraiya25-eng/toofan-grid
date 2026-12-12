@@ -19,16 +19,17 @@ def _aware(value: datetime) -> datetime:
 def classify_gap(village: Village, verified_kits: int, now: datetime | None = None) -> str:
     """Label used by tests and docs. It is not a stored contact-status enum value."""
     now = now or datetime.now(timezone.utc)
+    if village.last_message_at is not None:
+        last = _aware(village.last_message_at)
+        age_hours = (now - last).total_seconds() / 3600
+        if age_hours > get_settings().contact_freshness_hours:
+            return "stale_contact"
     if village.contact_status == "verified" and verified_kits > 0:
         return "known_need"
     if village.contact_status == "verified":
         return "known_no_need"
     if village.last_message_at is None:
         return "no_contact"
-    last = _aware(village.last_message_at)
-    age_hours = (now - last).total_seconds() / 3600
-    if age_hours > get_settings().contact_freshness_hours:
-        return "stale_contact"
     if village.contact_status == "report_received":
         return "report_received"
     return "no_contact"

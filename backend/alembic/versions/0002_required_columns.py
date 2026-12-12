@@ -173,14 +173,14 @@ _COLUMNS = {
 }
 
 
-def _tighten(nullable: bool) -> None:
+def _tighten(nullable: bool, restore: bool = False) -> None:
     for table, columns in _COLUMNS.items():
         with op.batch_alter_table(table) as batch:
             for name, new_type, existing_type in columns:
                 batch.alter_column(
                     name,
-                    existing_type=existing_type,
-                    type_=new_type,
+                    existing_type=new_type if restore else existing_type,
+                    type_=existing_type if restore else new_type,
                     nullable=nullable,
                 )
 
@@ -201,4 +201,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    _tighten(True)
+    with op.batch_alter_table("extracted_reports") as batch:
+        batch.alter_column("extraction_error", existing_type=sa.Text(), type_=sa.String(), existing_nullable=True)
+    with op.batch_alter_table("road_disruptions") as batch:
+        batch.alter_column("note", existing_type=sa.Text(), type_=sa.String(), existing_nullable=True)
+    _tighten(True, restore=True)

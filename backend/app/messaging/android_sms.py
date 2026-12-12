@@ -69,7 +69,7 @@ def parse_webhook(body: object, allowed_device_id: str) -> dict:
         raise WebhookRejected(422, "validation_error", "receivedAt must include a timezone.")
     if allowed_device_id and device_id != allowed_device_id:
         raise WebhookRejected(401, "unauthorized", "The webhook device is not the configured gateway.")
-    idempotency = f"{device_id}:{message_id}:{envelope}"
+    idempotency = f"{device_id}:{message_id}"
     if len(idempotency) > 200:
         idempotency = hashlib.sha256(idempotency.encode("utf-8")).hexdigest()
     return {

@@ -509,7 +509,7 @@ def _solve_and_store(
 
 
 def create_original(db: Session, disaster_event_id: UUID, ratio: float, weights: dict[str, int], actor: str) -> AllocationRunResponse:
-    event = require_active(db)
+    event = lock_active_event(db)
     if event.id != disaster_event_id:
         raise ApiError(409, "no_active_event", "The request does not target the active disaster event.")
     fairness_k(ratio)
@@ -638,19 +638,21 @@ def apply_overlays(snapshot: dict, disruptions: list[RoadDisruption]) -> dict:
     return child
 
 
-def revision_labels(disruptions: list[RoadDisruption]) -> tuple[str, str]:
+def revision_labels(disruptions: list[RoadDisruption], parent_mode: str = "operational") -> tuple[str, str]:
     operational_roads = all(
         item.mode == "operational" and item.status == "applied" and item.kind in {"road_closure", "road_reopen"}
         for item in disruptions
     )
-    if operational_roads:
-        return "operational_change", "operational"
     if any(item.kind in {"road_closure", "road_reopen"} for item in disruptions):
-        trigger = "road_simulation"
+        trigger = "road_simulation" if not operational_roads else "operational_change"
     else:
         trigger = "inventory_simulation"
-    mode = "simulation" if any(item.mode == "simulation" or item.status == "hypothetical" for item in disruptions) else "operational"
-    return trigger, mode
+    hypothetical = parent_mode != "operational" or any(
+        item.mode == "simulation" or item.status == "hypothetical" for item in disruptions
+    )
+    if operational_roads and not hypothetical:
+        return "operational_change", "operational"
+    return trigger, "simulation"
 
 
 def create_revision(db: Session, run_id: UUID, disruption_ids: list[UUID], ratio: float | None, weights: dict[str, int] | None, actor: str) -> AllocationRunResponse:
@@ -675,7 +677,7 @@ def create_revision(db: Session, run_id: UUID, disruption_ids: list[UUID], ratio
         "urgency_weights": weights,
         "solver_time_limit_seconds": SOLVER_TIME_LIMIT_SECONDS,
     }
-    trigger, mode = revision_labels(found)
+    trigger, mode = revision_labels(found, parent.mode)
     db.rollback()
     run = _solve_and_store(
         db,
@@ -703,6 +705,8 @@ def decide_run(db: Session, run_id: UUID, decision: str, actor: str) -> Allocati
         raise ApiError(409, "conflict", "This run already has an approval decision.")
     now = datetime.now(timezone.utc)
     if decision == "approve":
+        if run.mode != "operational":
+            raise ApiError(409, "conflict", "A simulation cannot be approved as an operational plan.")
         if run.solver_status not in {"optimal", "feasible"}:
             raise ApiError(409, "conflict", "Only an optimal or feasible run can be approved.")
         if run.mode == "operational" and live_inputs_changed(db, run):
@@ -728,7 +732,25 @@ def decide_run(db: Session, run_id: UUID, decision: str, actor: str) -> Allocati
         run.id,
         summary,
         actor,
-        {"solver_status": run.solver_status, "approval_means_delivery": False, "mode": run.mode},
+        {
+            "solver_status": run.solver_status,
+            "approval_means_delivery": False,
+            "mode": run.mode,
+            "actor_is_individual_operator": False,
+            "prior_approved_operational_run_ids": [
+                str(item)
+                for item in db.scalars(
+                    select(AllocationRun.id).where(
+                        AllocationRun.disaster_event_id == run.disaster_event_id,
+                        AllocationRun.approval_status == "approved",
+                        AllocationRun.mode == "operational",
+                        AllocationRun.id != run.id,
+                    )
+                ).all()
+            ]
+            if decision == "approve"
+            else [],
+        },
         allocation_run_id=run.id,
     )
     db.commit()

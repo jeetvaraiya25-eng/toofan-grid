@@ -41,6 +41,10 @@ def validate_solution(problem: SolveInput, result: SolveResult) -> list[tuple[st
         arc = arcs[key]
         if shipment.travel_time_min != arc.travel_time_min:
             problems.append(_violation("travel_time", "Trip travel time does not match the snapshot path."))
+        if abs(float(shipment.distance_km) - float(arc.distance_km)) > 0.001:
+            problems.append(_violation("route_distance", "Trip distance does not match the snapshot path."))
+        if shipment.edge_ids and tuple(shipment.edge_ids) != tuple(arc.edge_ids):
+            problems.append(_violation("route_edges", "Trip edges do not match the snapshot path."))
         shipped[shipment.village_id] += shipment.kits
         from_warehouse[shipment.warehouse_id] += shipment.kits
         trips_from[shipment.warehouse_id] += shipment.trips

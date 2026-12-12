@@ -48,11 +48,11 @@ class OtherNeedInput(APIModel):
 
 
 class ReviewRequest(APIModel):
-    decision: Literal["verify", "reject"]
+    decision: Literal["verify", "reject", "correct"]
     village_id: ApiUuid | None = None
     safety_status: Literal["safe", "unsafe", "unknown"] | None = None
     urgency: Literal["low", "medium", "high", "critical", "unknown"] | None = None
-    verified_kit_quantity: int | None = Field(default=None, ge=0)
+    verified_kit_quantity: int | None = Field(default=None, ge=0, le=10000)
     other_needs: list[OtherNeedInput] = Field(default_factory=list)
     reviewer_label: str = Field(min_length=1, max_length=80)
 

@@ -121,7 +121,10 @@ def certificate(db: Session, run_id: UUID) -> dict:
         "violations": [{"code": code, "message": message} for code, message in violations],
         "valid": len(violations) == 0 and run.solver_status in {"optimal", "feasible"},
         "certificate_kind": "independent_constraint_check",
-        "limitations": "This is an independent check of the stored shipments. It is not a formal proof transcript.",
+        "limitations": (
+            "This checks stored shipments against the snapshot, including distance and travel time. "
+            "It is not a formal proof of global optimality."
+        ),
     }
 
 
@@ -167,14 +170,19 @@ def _reopened_snapshot(snapshot: dict) -> dict | None:
     return copied
 
 
-def _changed(problem: SolveInput, **warehouse_changes) -> SolveInput:
-    target_id = max(problem.warehouses, key=lambda item: (item.inventory, item.warehouse_id)).warehouse_id
+def _target_warehouse(problem: SolveInput):
+    return max(problem.warehouses, key=lambda item: (item.inventory, item.warehouse_id))
+
+
+def _changed(problem: SolveInput, **deltas: int) -> SolveInput:
+    """Add each delta to the one warehouse selected by inventory, then id."""
+    target = _target_warehouse(problem)
     warehouses = []
     for warehouse in problem.warehouses:
-        if warehouse.warehouse_id != target_id:
+        if warehouse.warehouse_id != target.warehouse_id:
             warehouses.append(warehouse)
             continue
-        warehouses.append(replace(warehouse, **warehouse_changes))
+        warehouses.append(replace(warehouse, **{name: getattr(warehouse, name) + delta for name, delta in deltas.items()}))
     return replace(problem, warehouses=tuple(warehouses), time_limit_seconds=2)
 
 
@@ -184,16 +192,16 @@ def counterfactuals(db: Session, run_id: UUID) -> dict:
     base_allocated = _allocated(run)
     scenarios = []
     if problem.warehouses:
-        richest = max(problem.warehouses, key=lambda item: item.inventory)
+        target = _target_warehouse(problem)
         variants = [
-            ("add_one_vehicle", _changed(problem, vehicles=richest.vehicles + 1)),
-            ("add_ten_kits", _changed(problem, inventory=richest.inventory + 10)),
-            ("add_five_capacity", _changed(problem, capacity=richest.capacity + 5)),
+            ("add_one_vehicle", _changed(problem, vehicles=1), target.vehicles, target.vehicles + 1),
+            ("add_ten_kits", _changed(problem, inventory=10), target.inventory, target.inventory + 10),
+            ("add_five_capacity", _changed(problem, capacity=5), target.capacity, target.capacity + 5),
         ]
         reopened = _reopened_snapshot(run.input_snapshot)
         if reopened is not None:
-            variants.append(("reopen_closed_roads", _problem_from_snapshot(reopened)))
-        for name, variant in variants:
+            variants.append(("reopen_closed_roads", _problem_from_snapshot(reopened), None, None))
+        for name, variant, before, after in variants:
             with solve_slot():
                 solved = solve(variant)
             violations = validate_solution(variant, solved)
@@ -208,6 +216,9 @@ def counterfactuals(db: Session, run_id: UUID) -> dict:
                     "solver_runtime_ms": solved.runtime_ms,
                     "violation_count": len(violations),
                     "mutates_operations": False,
+                    "target_warehouse_id": None if before is None else target.warehouse_id,
+                    "target_before": before,
+                    "target_after": after,
                 }
             )
     scenarios.sort(key=lambda item: item["allocated_kits_delta"] or -10**9, reverse=True)

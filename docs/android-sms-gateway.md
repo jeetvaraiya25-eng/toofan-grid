@@ -97,6 +97,14 @@ curl -s -H "Authorization: Bearer $OPERATOR_API_TOKEN" \
   http://127.0.0.1:8003/api/v1/messages?source=android_sms
 ```
 
-A row there means the signed webhook was stored. It is a confirmed carrier delivery only if that SMS was sent from the second phone with Wi-Fi and mobile data off. The integration row stays `unavailable` until that distinction is recorded by a person. The report stays `needs_review` until an operator verifies it. Verified demand changes only after that review.
+A row there means the signed webhook was stored. It is a confirmed carrier delivery only if that SMS was sent from the second phone with Wi-Fi and mobile data off. The integration detail separates configuration, the historical test on 12 December 2026, and current health. Current health stays unknown until this process has a live check. A historical row does not mean the tunnel is online. The report stays `needs_review` until an operator verifies it. Verified demand changes only after that review.
+
+Idempotency for this gateway is `deviceId` plus `messageId`. A new webhook envelope for the same device and message returns the stored row. A different body for that pair returns 409. A different `messageId` is a different SMS. This identity change is in the current code. The listener on port 8004 was not restarted, so a physical retest is required before a live phone uses it. No second carrier SMS was sent for that retest.
+
+## Privacy
+
+Use a dedicated SIM that people have agreed to text for disaster reports. The gateway can see every SMS that reaches that SIM, including messages that are not relief requests.
+
+Messages that look like a one-time password, and short numeric codes, are stored locally with a privacy summary and are not sent to Gemini or Featherless. A message that also mentions relief, a kit, a village, help, a flood, or someone trapped is still processed, because withholding it could drop a real request. Phone numbers are discarded. Do not log raw SMS text. Retention is the database row for the active event. There is no separate deletion job. Unrelated personal messages can still be stored if they do not match the password pattern. That is a limit of a phone gateway, not a claim that every private text is filtered.
 
 The sender does not need a smartphone and does not need mobile internet. If the cellular network is down, no SMS arrives.

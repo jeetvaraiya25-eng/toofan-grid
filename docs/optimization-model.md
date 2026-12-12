@@ -32,7 +32,7 @@ The village set `V` contains villages that have verified kit demand for the snap
 | `t_wv` | minutes | Shortest open-path travel time. Integer, at least 1, defined only for `(w, v)` in `A` |
 | `ρ` | ratio | Fairness target, `k / 20` for an integer `k` from 0 to 20. Default `10/20` |
 
-Urgency weights are positive integers. Defaults are `low = 1`, `medium = 2`, `high = 4`, `critical = 8`, `unknown = 1`. A request may override them with integers from 1 to 20 if `critical >= high >= medium >= low >= 1` and `unknown <= low`. Otherwise the request is rejected before a solve.
+Urgency weights are positive integers. Defaults are `low = 1`, `medium = 2`, `high = 4`, `critical = 8`, `unknown = 1`. A request may override them with integers from 1 to 20 if `critical >= high >= medium >= low >= 1` and `unknown <= low`. Otherwise the request is rejected before a solve. The strongest verified urgency on a village is used even when one of those records has zero verified kits. That does not create kit demand. A certificate checks the stored shipments, including distance and travel time, against the snapshot. It is not a formal proof of global optimality. The exact objective is rebuilt from the integer decisions. Above 2^53 the solver's floating-point value is accepted only within one unit in the last place.
 
 The fairness target in kits is:
 

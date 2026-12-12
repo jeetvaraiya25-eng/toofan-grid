@@ -12,6 +12,7 @@ not part of the public road-network payload.
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import BigInteger
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -354,7 +355,7 @@ class AllocationRun(Base):
     unreachable_villages: Mapped[list] = mapped_column(JSON)
     constraint_violations: Mapped[list] = mapped_column(JSON)
     solver_runtime_ms: Mapped[int] = mapped_column(Integer)
-    objective_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    objective_value: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     explanation: Mapped[str] = mapped_column(Text)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -42,6 +42,18 @@ def _same_simulator_body(message: IncomingMessage, event_id: UUID, text: str, la
     return stored.replace(microsecond=0) == received_at.astimezone(timezone.utc).replace(microsecond=0)
 
 
+def _keep_away_from_model(text: str) -> bool:
+    """OTPs and bare codes are not disaster requests and are not sent to a model."""
+    folded = text.casefold()
+    relief = ("relief", "kit", "village", "help", "flood", "बाढ़", "ବନ୍ୟା", "trapped", "unsafe")
+    if any(word in folded or word in text for word in relief):
+        return False
+    if "otp" in folded or "one-time password" in folded or "one time password" in folded:
+        return True
+    compact = "".join(character for character in text if character.isalnum())
+    return compact.isdigit() and 4 <= len(compact) <= 8
+
+
 def accept_message(
     db: Session,
     *,
@@ -86,10 +98,57 @@ def accept_message(
         )
         db.commit()
         return existing, report, True
+    captured_event_id = event.id
+    village_pairs = [
+        (village.id, village.name)
+        for village in db.scalars(select(Village).where(Village.disaster_event_id == event.id)).all()
+    ]
+    db.rollback()
+    if _keep_away_from_model(text):
+        extracted = {
+            "status": "extraction_failed",
+            "confidence": "unknown",
+            "safety_status": "unknown",
+            "urgency": "unknown",
+            "reported_kit_quantity": 0,
+            "village_id": None,
+            "needs": [],
+            "evidence_summary": "Not sent to a language model. The text matched an unrelated personal-message pattern.",
+            "extraction_error": "The message was stored without sending its text to an external model.",
+            "extractor": "none",
+        }
+    else:
+        extracted = extract_message(text, village_pairs, provider=provider)
+    event = lock_active_event(db)
+    if event.id != captured_event_id:
+        raise ApiError(409, "no_active_event", "The active disaster event changed before the message could be stored.")
+    existing = db.scalar(
+        select(IncomingMessage).where(
+            IncomingMessage.source == source,
+            IncomingMessage.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is not None:
+        if existing.raw_text != text or (
+            source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at)
+        ):
+            raise ApiError(409, "idempotency_conflict", "This idempotency key was already used for a different message.")
+        report = db.scalar(select(ExtractedReport).where(ExtractedReport.incoming_message_id == existing.id))
+        if report is None:
+            raise ApiError(404, "not_found", "The stored message has no report.")
+        _audit(
+            db,
+            event.id,
+            "message_replayed",
+            existing.id,
+            "Repeated delivery returned the stored message. No second report was created.",
+            actor,
+            {"source": source, "data_origin": data_origin},
+        )
+        db.commit()
+        return existing, report, True
     now = datetime.now(timezone.utc)
     stamp = received_at.astimezone(timezone.utc) if received_at is not None else now
-    villages = list(db.scalars(select(Village).where(Village.disaster_event_id == event.id)).all())
-    extracted = extract_message(text, [(village.id, village.name) for village in villages], provider=provider)
     message = IncomingMessage(
         id=uuid4(),
         disaster_event_id=event.id,

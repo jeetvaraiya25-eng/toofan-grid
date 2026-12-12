@@ -49,6 +49,7 @@ _WORDS = {
 }
 _KIT_MARKERS = ("relief kit", "relief kits", "relif kit", "relif kits", "किट", "କିଟ")
 _NEGATION = ("not", "no", "don't", "dont", "without", "nahi", "nahin", "नहीं", "नही", "ନୁହେଁ")
+_DELIVERED = ("already delivered", "were delivered", "was delivered", "already sent", "have been sent", "भेज दिया", "भेज दिए")
 
 
 def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
@@ -61,10 +62,19 @@ def _mentions(text: str, villages: list[tuple[UUID, str]]) -> list[UUID]:
     return found
 
 
-def _negated(text: str, start: int) -> bool:
-    window = text[max(0, start - 24) : start]
+def _negated_span(text: str, start: int, end: int) -> bool:
     pattern = "|".join(re.escape(word) for word in _NEGATION)
+    window = text[max(0, start - 24) : end + 40]
     return re.search(rf"(?<![\w])(?:{pattern})(?![\w])", window, flags=re.IGNORECASE) is not None
+
+
+def _delivered(text: str, start: int, end: int) -> bool:
+    window = text[max(0, start - 24) : end + 40].casefold()
+    return any(phrase in window for phrase in _DELIVERED)
+
+
+def _negated(text: str, start: int) -> bool:
+    return _negated_span(text, start, start)
 
 
 def _explicit_kits(text: str) -> tuple[int, str] | None:
@@ -77,11 +87,18 @@ def _explicit_kits(text: str) -> tuple[int, str] | None:
             if start >= 0:
                 found.append((quantity, phrase, start))
     translated = text.translate(_INDIC_DIGITS)
-    for match in re.finditer(r"(\d+)\s+(?:relief|relif)\s+kits?", translated, re.IGNORECASE):
+    if re.search(r"\d+\.\d+\s*(?:relief|relif)\s+kits?|\d+\.\d+\s*(?:किट|କିଟ)", translated, re.IGNORECASE):
+        return None
+    for match in re.finditer(r"(?<![\d.])(\d+)\s+(?:relief|relif)\s+kits?", translated, re.IGNORECASE):
         found.append((int(match.group(1)), text[match.start() : match.end()], match.start()))
-    for match in re.finditer(r"(\d+)\s*(?:किट|କିଟ)", translated):
+    for match in re.finditer(r"(?<![\d.])(\d+)\s*(?:किट|କିଟ)", translated):
         found.append((int(match.group(1)), text[match.start() : match.end()], match.start()))
-    kept = [item for item in found if not _negated(text, item[2])]
+    kept = []
+    for quantity, phrase, start in found:
+        end = start + len(phrase)
+        if _negated_span(text, start, end) or _delivered(text, start, end):
+            continue
+        kept.append((quantity, phrase, start))
     quantities = {item[0] for item in kept}
     if len(quantities) != 1:
         return None
@@ -177,7 +194,46 @@ def _keyword(text: str, words: tuple[str, ...]) -> str:
     return ""
 
 
+_RAW_FIELDS = (
+    "language",
+    "village_name",
+    "safety_status",
+    "urgency",
+    "reported_kit_quantity",
+    "needs",
+    "evidence_summary",
+)
+
+
+def raw_schema_valid(payload: object) -> bool:
+    """Reject an empty object or a field whose type cannot be normalised.
+
+    A partial object can still be grounded from the message. An empty object
+    cannot. Nulls and booleans are not kit quantities.
+    """
+    if not isinstance(payload, dict) or not payload:
+        return False
+    if "needs" in payload and payload["needs"] is not None and not isinstance(payload["needs"], list):
+        return False
+    if "reported_kit_quantity" in payload and payload["reported_kit_quantity"] is not None:
+        quantity = payload["reported_kit_quantity"]
+        if isinstance(quantity, bool) or not isinstance(quantity, int):
+            return False
+    for field in ("language", "village_name", "safety_status", "urgency", "evidence_summary"):
+        value = payload.get(field)
+        if value is not None and not isinstance(value, str):
+            return False
+    if "needs" in payload and payload["needs"] is None:
+        return False
+    if "reported_kit_quantity" in payload and payload["reported_kit_quantity"] is None:
+        return False
+    return True
+
+
 def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], extractor: str) -> dict:
+    if not raw_schema_valid(payload):
+        logger.info("extraction_schema_rejected extractor=%s raw_schema_valid=false", extractor)
+        return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
     if not isinstance(payload, dict):
         logger.info("extraction_schema_rejected extractor=%s", extractor)
         return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
@@ -242,7 +298,8 @@ def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], ext
         )
     def _whole(words: tuple[str, ...]) -> bool:
         for word in words:
-            if re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", text, flags=re.IGNORECASE):
+            match = re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", text, flags=re.IGNORECASE)
+            if match and not _negated_span(text, match.start(), match.end()):
                 return True
         return False
 
@@ -256,9 +313,9 @@ def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], ext
         safety = "safe"
     else:
         safety = "unknown"
-    if _keyword(text, ("critical", "गंभीर", "ଗୁରୁତର")):
+    if _whole(("critical", "गंभीर", "ଗୁରୁତର")):
         urgency = "critical"
-    elif _keyword(text, ("urgent",)):
+    elif _whole(("urgent",)):
         urgency = "high"
     else:
         urgency = "unknown"

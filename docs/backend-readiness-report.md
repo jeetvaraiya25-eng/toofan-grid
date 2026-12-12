@@ -1,6 +1,39 @@
 # Backend readiness report
 
-The quality check below is the current record. The SMS check, the closure check, and the first Phase 7 and 8 table stay as earlier records. Do not average extraction files.
+The audit remediation below is the current record. Earlier tables stay as history. Do not average extraction files. This is not a production-ready disaster system.
+
+## Independent audit remediation
+
+Checked against the audit of `870ece9a45be28eb4ebde6dd1b93c2836f749cc0`. `pytest -q` reported 99 passed. OpenAPI still lists 52 operations. `PublicAllocationRef.mode`, review decision `correct`, and audit event `report_corrected` were added to the contract.
+
+| Finding | Result |
+| --- | --- |
+| F01 P0 cross-village merge | Confirm rechecks both reports, the village, and the full incident. A bad or contradictory decision returns 409. The 108-kit case no longer falls to 96. |
+| F02 P1 objective overflow | `objective_value` is bigint. PostgreSQL stored and returned 490168405967 and 2147483648. A real solve also stored 619281796010. |
+| F03 P1 float objective | Six demands from 999 to 1004 solve as optimal with no `objective_mismatch`. Exact integers are rebuilt from the decisions. |
+| F04 P1 populated SQLite upgrade | A seeded database upgrades from 0002 to head and keeps its rows. Downgrade is refused while an `android_sms` row exists. PostgreSQL downgrade to 0001 restores `raw_text` as `character varying`. |
+| F05 P1 simulation ancestry | A simulation cannot be approved. A later operational road disruption does not turn that run into an operational plan. The public overview shows an approved operational run only. |
+| F06 P1 demand bound | 10001 is rejected. 10000 is accepted. One more kit on the same village is rejected and the first quantity stays. |
+| F07 P1 negation | The reproduced English, Hindi, decimal, and delivered-kit sentences stay at 0 kits and unknown safety or urgency. |
+| F08 P1 counterfactual warehouse | Tied inventory selects one warehouse and adds one vehicle there. The other fleet is unchanged. |
+| F09 P1 inference lock | A delayed extraction releases the event lock. Another writer can start a transaction during the wait. |
+| F10 P1 stale contact | A verified village with kits and a ten-day-old message is `stale_contact`. The kits stay. |
+| F11 route certificate | Adding 123 km to a stored shipment makes the certificate invalid. The text says it is not a formal proof. |
+| F12 proportional baseline | Descending Hamilton order raised the 50-scenario proportional allocation from 897 to 1183 kits. Historical `benchmarks.json` was not overwritten. Optimisation is not better on every kit total. |
+| F13 Gemini credibility | No new live Gemini call. An empty object is rejected. Rules-only and post-processed scores are stored separately. |
+| F14 duplicate `h11` | The frozen 32-pair window set scores 16 true positives and 0 false positives after the lane and descriptor rules. That rescore was checked on the same frozen pairs. |
+| F15 webhook replay | The same device and message id with a new envelope is one row. The live listener was not restarted. |
+| F16 integration health | Detail text separates configuration, the 12 December carrier file, and unknown current health. |
+| F17 gateway privacy | Password-like texts are not sent to a model. A dedicated SIM is documented. Unrelated prose can still be stored. |
+| F18 approval ambiguity | Two operational runs can both be approved. The second audit row lists the first run. The token is not an individual. |
+| F19 snapshot lock | Original allocation takes the active-event lock before reading the snapshot. Urgency can still come from a zero-kit verified record. That does not add kit demand. |
+| F20 docs and downgrade types | The contract, handoff, and frontend guide match the code above. PostgreSQL `raw_text` downgrades to `character varying`. |
+
+PostgreSQL evidence used a temporary UTF-8 cluster on port 54341. It is not a hosted database and it is not the listener database. Exhaustive CP-SAT checks matched 150 of 150. The six extreme objectives matched. The mathematical engine was not replaced.
+
+Physical retest still required: restart is needed before the next carrier SMS uses the new idempotency key, the negation parser, or the password filter. That restart was not done. No new carrier SMS was sent.
+
+External blockers: Featherless has no live completion. Gemini quota was not re-checked and no credits were purchased. `pip-audit` is not installed. The service is not deployed. The shared bearer token does not identify an operator. Process-local solver and inference caps are not shared across workers.
 
 ## Quality improvement check
 
