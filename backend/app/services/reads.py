@@ -203,23 +203,34 @@ def public_overview(db: Session) -> PublicOverview:
 def integrations(db: Session, settings) -> IntegrationList:
     database_state = "available" if _database_probe(db) else "unavailable"
     solver_state, solver_detail = _solver_state()
-    twilio_detail = "Availability has not been verified. The webhook is not implemented."
+    twilio_detail = (
+        "Credentials are present. The webhook checks Twilio signatures. "
+        "No inbound SMS from a phone has been verified in this process."
+    )
+    twilio_state = "unavailable"
     if not settings.twilio_account_sid or not settings.twilio_auth_token:
-        twilio_detail = "No Twilio credentials are configured. Availability has not been verified."
-    featherless_detail = "No Featherless API key is configured. Extraction is not implemented."
-    if settings.featherless_api_key:
-        featherless_detail = "A Featherless key is set, but extraction is not implemented."
-    exotel_detail = "Exotel availability is not verified. The webhook is not implemented."
+        twilio_state = "not_configured"
+        twilio_detail = "No Twilio credentials are configured. The webhook refuses unauthenticated traffic. Availability for Indian mobiles has not been verified."
+    if settings.featherless_api_key and settings.featherless_model:
+        featherless_state = "unavailable"
+        featherless_detail = "A key and model name are set. A live extraction has not been confirmed just because the key exists."
+    elif settings.featherless_api_key:
+        featherless_state = "not_configured"
+        featherless_detail = "A Featherless key is set, but FEATHERLESS_MODEL is empty. No model is called."
+    else:
+        featherless_state = "not_configured"
+        featherless_detail = "No Featherless API key is configured. Explicit SAFE and relief-kit phrases use the deterministic parser. Other messages are stored as extraction failures."
+    exotel_detail = "Exotel availability is not verified. Every request returns provider_not_configured."
     return IntegrationList(
         data=[
             Integration(
                 name="sms_simulator",
-                state="not_configured",
-                detail="The labelled SMS simulator is not implemented yet. It is not a cellular carrier.",
+                state="available",
+                detail="The labelled SMS simulator is implemented. It is not a cellular carrier. Citizen SMS needs cellular connectivity and does not need mobile internet.",
             ),
-            Integration(name="twilio", state="not_configured", detail=twilio_detail),
+            Integration(name="twilio", state=twilio_state, detail=twilio_detail),
             Integration(name="exotel", state="not_configured", detail=exotel_detail),
-            Integration(name="featherless", state="not_configured", detail=featherless_detail),
+            Integration(name="featherless", state=featherless_state, detail=featherless_detail),
             Integration(
                 name="database",
                 state=database_state,

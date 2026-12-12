@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     featherless_base_url: str = "https://api.featherless.ai/v1"
     featherless_api_key: str = ""
     featherless_model: str = ""
+    featherless_timeout_seconds: float = 8
+    featherless_max_retries: int = 1
+    contact_freshness_hours: int = 24
     sms_provider: str = "simulator"
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""

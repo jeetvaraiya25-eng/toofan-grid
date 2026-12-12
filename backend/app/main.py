@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
 from app.errors import error_body
-from app.routes import allocation, audit, dashboard, disruptions, geography, resources, system
+from app.routes import allocation, audit, dashboard, disruptions, geography, messages, resources, system
 
 logger = logging.getLogger("toofan")
 
@@ -22,10 +22,9 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description=(
             "Partial implementation of the v1 contract. "
-            "Reads, allocation, warehouse updates, disruptions, revisions, "
+            "Reads, allocation, messaging, extraction review, disruptions, "
             "approval, and audit history are implemented. "
-            "Extraction, messaging, and benchmarks are not implemented "
-            "and are not advertised here."
+            "Benchmarks are not implemented and are not advertised here."
         ),
     )
     app.add_middleware(
@@ -42,6 +41,8 @@ def create_app() -> FastAPI:
     app.include_router(allocation.router)
     app.include_router(disruptions.router)
     app.include_router(audit.router)
+    app.include_router(messages.operator)
+    app.include_router(messages.webhooks)
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request, exc: HTTPException) -> JSONResponse:

@@ -1,4 +1,1 @@
-"""Multilingual extraction and evidence-grounded explanations.
-
-No model client or extraction pipeline is implemented.
-"""
+"""Extraction, duplicate suggestions, and information-gap labels. The solver still chooses kit quantities."""
