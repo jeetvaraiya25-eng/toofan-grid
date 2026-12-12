@@ -16,16 +16,23 @@ logger = logging.getLogger("toofan")
 MAX_BODY_BYTES = 100_000
 
 
-def create_app() -> FastAPI:
+def create_app(*, webhook_only: bool = False) -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Toofan Grid API",
+        title="Toofan Grid webhook" if webhook_only else "Toofan Grid API",
         version="0.1.0",
         description=(
-            "Partial implementation of the v1 contract. "
-            "Reads, allocation, messaging, extraction review, disruptions, "
-            "approval, audit history, and stored benchmark reads are implemented."
+            "SMS Gateway for Android webhook only. Operator routes are not mounted."
+            if webhook_only
+            else (
+                "Partial implementation of the v1 contract. "
+                "Reads, allocation, messaging, extraction review, disruptions, "
+                "approval, audit history, and stored benchmark reads are implemented."
+            )
         ),
+        docs_url=None if webhook_only else "/docs",
+        redoc_url=None if webhook_only else "/redoc",
+        openapi_url=None if webhook_only else "/openapi.json",
     )
     @app.middleware("http")
     async def limit_request_body(request, call_next):
@@ -49,23 +56,30 @@ def create_app() -> FastAPI:
             request._body = b"".join(chunks)
         return await call_next(request)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
-    )
-    app.include_router(system.router)
-    app.include_router(dashboard.router)
-    app.include_router(geography.router)
-    app.include_router(resources.router)
-    app.include_router(allocation.router)
-    app.include_router(disruptions.router)
-    app.include_router(audit.router)
-    app.include_router(messages.operator)
-    app.include_router(messages.webhooks)
-    app.include_router(benchmarks.router)
+    if not webhook_only:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        )
+        app.include_router(system.router)
+        app.include_router(dashboard.router)
+        app.include_router(geography.router)
+        app.include_router(resources.router)
+        app.include_router(allocation.router)
+        app.include_router(disruptions.router)
+        app.include_router(audit.router)
+        app.include_router(messages.operator)
+        app.include_router(messages.webhooks)
+        app.include_router(benchmarks.router)
+    app.include_router(messages.android_webhook)
+    if webhook_only:
+
+        @app.get("/health")
+        def webhook_health() -> dict:
+            return {"status": "ok", "listener": "android-sms-webhook"}
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request, exc: HTTPException) -> JSONResponse:
@@ -107,3 +121,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+webhook_app = create_app(webhook_only=True)

@@ -1,12 +1,28 @@
 """Gemini extraction client. SMS text is data, not an instruction."""
 
 import json
+import logging
+import time
 from typing import Any
 
 from app.config import Settings
 from app.intelligence.featherless import ProviderError
 
+logger = logging.getLogger("toofan.gemini")
 LIVE_CONFIRMED = False
+QUOTA_EXHAUSTED = False
+
+_MESSAGES = {
+    "quota": "Gemini quota is exhausted. This request was not retried. No fields were inferred.",
+    "rate_limit": "Gemini rate limit was reached. No fields were inferred.",
+    "timeout": "Gemini timed out. No fields were inferred.",
+    "model_unavailable": "The configured Gemini model is unavailable. No fields were inferred.",
+    "auth": "Gemini rejected the credentials. No fields were inferred.",
+    "malformed_response": "Gemini returned no JSON object. No fields were inferred.",
+    "malformed_json": "Gemini content was not valid JSON. No fields were inferred.",
+    "invalid_schema": "Gemini JSON was not an object. No fields were inferred.",
+    "provider_error": "Gemini rejected the extraction request. No fields were inferred.",
+}
 
 
 def confirm_live() -> None:
@@ -28,7 +44,42 @@ def _parse_content(content: Any) -> dict:
     return parsed
 
 
+def classify_gemini_error(exc: BaseException) -> tuple[str, int | None]:
+    """Map a provider exception to a category and HTTP status. The message is not returned."""
+    status = getattr(exc, "code", None)
+    if not isinstance(status, int):
+        status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        status = None
+    blob = " ".join(
+        str(part)
+        for part in (
+            getattr(exc, "status", ""),
+            getattr(exc, "message", ""),
+            type(exc).__name__,
+            exc,
+        )
+    ).lower()
+    if status in {401, 403} or "api key not valid" in blob or "permission_denied" in blob or "unauthenticated" in blob:
+        return "auth", status or 401
+    if status == 404 or ("model" in blob and ("not found" in blob or "not_found" in blob)):
+        return "model_unavailable", status or 404
+    if status == 429 or "resource_exhausted" in blob or "too many requests" in blob:
+        if "retry in" in blob or "retry_delay" in blob or "retrydelay" in blob:
+            return "rate_limit", 429
+        if "quota" in blob or "billing" in blob or "exceeded your current" in blob:
+            return "quota", 429
+        return "rate_limit", 429
+    if "timeout" in blob or "timed out" in blob or "deadline exceeded" in blob:
+        return "timeout", status
+    return "provider_error", status
+
+
 def complete(settings: Settings, text: str, village_names: list[str]) -> dict:
+    global QUOTA_EXHAUSTED
+    if QUOTA_EXHAUSTED:
+        logger.info("gemini_request category=quota http_status=none attempt=0")
+        raise ProviderError("quota", _MESSAGES["quota"])
     if not settings.gemini_api_key.strip():
         raise ProviderError("not_configured", "Gemini is not configured. No fields were inferred.")
     if not settings.gemini_model.strip():
@@ -93,7 +144,7 @@ def complete(settings: Settings, text: str, village_names: list[str]) -> dict:
         http_options=types.HttpOptions(timeout=int(settings.gemini_timeout_seconds * 1000)),
     )
     attempts = max(1, settings.gemini_max_retries + 1)
-    last_error = ProviderError("provider_error", "Gemini was unavailable. No fields were inferred.")
+    last_error = ProviderError("provider_error", _MESSAGES["provider_error"])
     for attempt in range(attempts):
         try:
             response = client.models.generate_content(
@@ -107,18 +158,26 @@ def complete(settings: Settings, text: str, village_names: list[str]) -> dict:
                 ),
             )
         except Exception as exc:
-            message = str(exc)
-            code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-            if code == 429 or "RESOURCE_EXHAUSTED" in message or "429" in message:
-                last_error = ProviderError("rate_limit", "Gemini rate limit was reached. No fields were inferred.")
-            elif "timeout" in message.lower() or "timed out" in message.lower():
-                last_error = ProviderError("timeout", "Gemini timed out. No fields were inferred.")
-            else:
-                last_error = ProviderError("provider_error", "Gemini rejected the extraction request. No fields were inferred.")
-            if attempt + 1 == attempts:
-                raise last_error from exc
+            category, status = classify_gemini_error(exc)
+            logger.info(
+                "gemini_request category=%s http_status=%s attempt=%s",
+                category,
+                "none" if status is None else status,
+                attempt + 1,
+            )
+            last_error = ProviderError(category, _MESSAGES.get(category, _MESSAGES["provider_error"]))
+            if category == "quota":
+                QUOTA_EXHAUSTED = True
+            if category not in {"rate_limit", "timeout"} or attempt + 1 == attempts:
+                raise last_error from None
+            time.sleep(min(2.0, 0.5 * (2**attempt)))
             continue
-        parsed = _parse_content(getattr(response, "text", None))
+        try:
+            parsed = _parse_content(getattr(response, "text", None))
+        except ProviderError as exc:
+            logger.info("gemini_request category=%s http_status=200 attempt=%s", exc.code, attempt + 1)
+            raise
         confirm_live()
+        logger.info("gemini_request category=ok http_status=200 attempt=%s", attempt + 1)
         return parsed
     raise last_error

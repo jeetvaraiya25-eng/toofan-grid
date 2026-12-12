@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     featherless_max_retries: int = 1
     contact_freshness_hours: int = 24
     sms_provider: str = "simulator"
+    sms_gateway_signing_key: str = ""
+    sms_gateway_device_id: str = ""
+    sms_gateway_max_skew_seconds: int = 300
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_from_number: str = ""

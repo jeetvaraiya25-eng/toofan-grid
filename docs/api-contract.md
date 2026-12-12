@@ -32,7 +32,7 @@ Operator writes bind to the single active disaster event. `POST /api/v1/messages
 | --- | --- | --- |
 | Public | None | `GET /health`, `GET /ready`, `GET /api/v1/public/overview` |
 | Operator | `Authorization: Bearer <token>` | Every other `/api/v1` route except the two webhooks |
-| Provider webhook | No bearer token | Twilio and Exotel routes only |
+| Provider webhook | No bearer token | Twilio, Exotel, and the SMS Gateway for Android route only |
 
 The token is the `OPERATOR_API_TOKEN` environment value. It is not committed. A missing or wrong token on an operator route is 401 `unauthorized`. The MVP has one operator role, so it does not return 403.
 
@@ -285,6 +285,7 @@ Auth: operator.
 | `name` | MVP meaning |
 | --- | --- |
 | `sms_simulator` | `available` once the in-process simulator exists. Detail must say it is not a cellular carrier |
+| `android_sms` | `not_configured` until `SMS_GATEWAY_SIGNING_KEY` is set. `unavailable` while a key is set, including after signed webhooks are stored, until a carrier delivery is confirmed outside this flag. Detail must say the sender needs cellular connectivity |
 | `twilio` | `not_configured` until credentials exist. `unavailable` if a configured call fails |
 | `exotel` | `not_configured`. Availability is not verified |
 | `featherless` | `not_configured` when no key is set. `unavailable` when a probe fails. `available` only when a probe succeeds. A failure must not invent an extraction |
@@ -439,6 +440,18 @@ Auth: none. Content type: `application/x-www-form-urlencoded`.
 This is not the simulator JSON. Fields the adapter must accept once configured: `MessageSid`, `Body`, `From`, `To`, `AccountSid`. `From`, `To`, and `AccountSid` are not stored and not logged. `MessageSid` is `provider_message_ref` and the idempotency key. `Body` becomes `raw_text`. `source` is `twilio` and `data_origin` is `provider`.
 
 Until Twilio credentials are configured, the only response is 501 `provider_not_configured`. After configuration: 200 with an empty body on accept or replay, 401 `unauthorized` when the Twilio signature is missing or invalid, 422 when `MessageSid` or `Body` is missing, 503 when the message cannot be stored.
+
+### POST /api/v1/webhooks/android-sms/sms
+
+Auth: HMAC, not the operator bearer token. Headers: `X-Timestamp` (unix seconds) and `X-Signature` (hex HMAC-SHA256 of the raw body concatenated with the timestamp, using `SMS_GATEWAY_SIGNING_KEY`). The timestamp must be within `SMS_GATEWAY_MAX_SKEW_SECONDS` (default 300).
+
+This is the [SMS Gateway for Android](https://docs.sms-gate.app/features/webhooks/) `sms:received` event. The app and its public cloud server are free. TextBee was not selected because its free plan counts received SMS against a monthly cap.
+
+`sender`, `recipient`, and SIM numbers are not stored and not logged. `source` is `android_sms`. `data_origin` is `provider`. The idempotency key is `deviceId`, `messageId`, and the envelope `id`. A retry of the same envelope returns 200 `replayed` and does not create a second report. A different body for the same key returns 409 `idempotency_conflict`.
+
+Until the signing key is set, the only response is 501 `provider_not_configured`. After that: 200 `accepted` or `replayed` with `message_id`, 200 `ignored` for any other event, 401 when the signature, timestamp, or optional `SMS_GATEWAY_DEVICE_ID` check fails, 422 when `sms:received` is missing required fields, 503 when there is no active disaster event.
+
+A signed request is not by itself a confirmed carrier SMS. The gateway phone needs internet to forward the webhook. The sending phone needs cellular connectivity and does not need mobile internet. The public tunnel, when used, must target the webhook-only process (`webhook_app`), not the operator API.
 
 ### POST /api/v1/webhooks/exotel/sms
 

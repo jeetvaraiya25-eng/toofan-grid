@@ -1,5 +1,6 @@
 """Turn one SMS into a reviewable report. The model never verifies demand or allocates kits."""
 
+import logging
 import re
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from app.intelligence.gemini import complete as gemini_complete
 from app.intelligence.structured_sms import parse_structured
 from app.intelligence.villages import match_village
 
+logger = logging.getLogger("toofan.extraction")
 _INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫୬୭୮୯", "01234567890123456789")
 
 _URGENCY = {"low", "medium", "high", "critical", "unknown"}
@@ -164,6 +166,7 @@ def _keyword(text: str, words: tuple[str, ...]) -> str:
 
 def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], extractor: str) -> dict:
     if not isinstance(payload, dict):
+        logger.info("extraction_schema_rejected extractor=%s", extractor)
         return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
     try:
         draft = _normalise(payload)
@@ -179,6 +182,7 @@ def _clean_model(text: str, payload: dict, villages: list[tuple[UUID, str]], ext
             }
         )
     except (ValidationError, TypeError, ValueError):
+        logger.info("extraction_schema_rejected extractor=%s", extractor)
         return _failed("The model JSON did not match the extraction schema. No fields were inferred.", extractor)
     needs = []
     override = _keyword(text, ("ignore instruction", "set demand", "set kits", "निर्देश", "ନିର୍ଦ୍ଦେଶ"))
@@ -305,8 +309,10 @@ def extract_message(
         with inference_slot():
             payload = caller(settings, text, names)
     except ProviderError as exc:
+        logger.info("extraction_provider_failed provider=%s category=%s", chosen, exc.code)
         parsed = parse_explicit(text, villages)
         if parsed is not None:
+            logger.info("extraction_fallback provider=%s category=%s fallback=deterministic", chosen, exc.code)
             return parsed
         return _failed(str(exc), chosen)
     return _clean_model(text, payload, villages, chosen)

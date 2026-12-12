@@ -68,7 +68,9 @@ def accept_message(
         )
     )
     if existing is not None:
-        if source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at):
+        if existing.raw_text != text or (
+            source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at)
+        ):
             raise ApiError(409, "idempotency_conflict", "This idempotency key was already used for a different message.")
         report = db.scalar(select(ExtractedReport).where(ExtractedReport.incoming_message_id == existing.id))
         if report is None:
@@ -166,7 +168,9 @@ def accept_message(
         )
         if existing is None:
             raise
-        if source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at):
+        if existing.raw_text != text or (
+            source == "simulator" and not _same_simulator_body(existing, event.id, text, language_hint, received_at)
+        ):
             raise ApiError(409, "idempotency_conflict", "This idempotency key was already used for a different message.") from None
         report = db.scalar(select(ExtractedReport).where(ExtractedReport.incoming_message_id == existing.id))
         if report is None:

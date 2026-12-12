@@ -23,6 +23,8 @@ def database_path(tmp_path, monkeypatch):
     monkeypatch.setenv("FEATHERLESS_MODEL", "")
     monkeypatch.setenv("TWILIO_ACCOUNT_SID", "")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "")
+    monkeypatch.setenv("SMS_GATEWAY_SIGNING_KEY", "")
+    monkeypatch.setenv("SMS_GATEWAY_DEVICE_ID", "")
     from app.config import get_settings
     from app.database.session import reset_engine
 

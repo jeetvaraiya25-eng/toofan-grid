@@ -1,5 +1,8 @@
 """Simulator, provider webhooks, reports, reviews, and duplicate decisions."""
 
+import json
+import logging
+import time
 from typing import Annotated
 from uuid import UUID
 
@@ -13,6 +16,8 @@ from app.config import Settings, get_settings
 from app.database.models import DuplicateCandidate, ExtractedReport, IncomingMessage
 from app.database.session import get_db
 from app.errors import ApiError
+from app.messaging.android_sms import WebhookRejected, parse_webhook, signature_matches as android_signature_matches
+from app.messaging.android_sms import timestamp_is_fresh
 from app.messaging.ingest import accept_message
 from app.messaging.twilio_sig import signature_matches
 from app.schemas.messages import (
@@ -31,8 +36,10 @@ from app.services.planning import require_active
 from app.services.reads import _report_response
 from app.services.reviews import decide_duplicate, review_report
 
+logger = logging.getLogger("toofan.messaging")
 operator = APIRouter(prefix="/api/v1", dependencies=[Depends(require_operator)])
 webhooks = APIRouter(prefix="/api/v1")
+android_webhook = APIRouter()
 
 
 def _message_response(db: Session, message: IncomingMessage) -> IncomingMessageResponse:
@@ -231,3 +238,51 @@ async def twilio_sms(request: Request, db: Session = Depends(get_db), settings: 
 @webhooks.post("/webhooks/exotel/sms")
 def exotel_sms() -> None:
     raise ApiError(501, "provider_not_configured", "Exotel availability is not verified. Use the SMS simulator.")
+
+
+@android_webhook.post("/api/v1/webhooks/android-sms/sms")
+async def android_sms(request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Accept one signed sms:received event. The response has no message text and no phone number."""
+    secret = settings.sms_gateway_signing_key.strip()
+    if not secret:
+        raise ApiError(501, "provider_not_configured", "SMS Gateway for Android is not configured.")
+    raw = await request.body()
+    timestamp = request.headers.get("X-Timestamp", "")
+    signature = request.headers.get("X-Signature")
+    if not android_signature_matches(secret, raw, timestamp, signature) or not timestamp_is_fresh(
+        timestamp, time.time(), settings.sms_gateway_max_skew_seconds
+    ):
+        logger.info("android_sms_webhook result=rejected")
+        raise ApiError(401, "unauthorized", "The webhook signature is missing or invalid.")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+        parsed = parse_webhook(body, settings.sms_gateway_device_id.strip())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        logger.info("android_sms_webhook result=invalid_json")
+        raise ApiError(422, "validation_error", "The webhook body is not valid JSON.") from exc
+    except WebhookRejected as exc:
+        logger.info("android_sms_webhook result=%s", exc.code)
+        raise ApiError(exc.status_code, exc.code, exc.message) from exc
+    if parsed["action"] == "ignore":
+        logger.info("android_sms_webhook result=ignored")
+        return {"status": "ignored"}
+    try:
+        _message, _report, replay = accept_message(
+            db,
+            source="android_sms",
+            data_origin="provider",
+            idempotency_key=parsed["idempotency_key"],
+            text=parsed["text"],
+            language_hint="unknown",
+            received_at=parsed["received_at"],
+            event_id=None,
+            provider_message_ref=parsed["provider_message_ref"],
+            actor="android_sms",
+        )
+    except ApiError as exc:
+        if exc.status_code == 409 and exc.detail["error"]["code"] == "no_active_event":
+            logger.info("android_sms_webhook result=no_active_event")
+            raise ApiError(503, "integration_unavailable", "The message could not be stored.") from exc
+        raise
+    logger.info("android_sms_webhook result=%s", "replayed" if replay else "accepted")
+    return {"status": "replayed" if replay else "accepted", "message_id": str(_message.id)}

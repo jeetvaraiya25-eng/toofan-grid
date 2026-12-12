@@ -54,6 +54,7 @@ IMPLEMENTED = {
     "/api/v1/messages/simulations": "SimulationResponse",
     "/api/v1/webhooks/twilio/sms": "ErrorResponse",
     "/api/v1/webhooks/exotel/sms": "ErrorResponse",
+    "/api/v1/webhooks/android-sms/sms": "AndroidSmsAck",
     "/api/v1/messages": "MessagePage",
     "/api/v1/messages/{message_id}": "IncomingMessage",
     "/api/v1/extracted-reports": "ExtractedReportPage",

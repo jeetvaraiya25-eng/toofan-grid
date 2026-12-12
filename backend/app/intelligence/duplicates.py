@@ -4,6 +4,7 @@ The score is the documented quantity formula for two reports that already name t
 same village and arrived within six hours. It is not a multilingual embedding.
 """
 
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID, uuid4
@@ -25,9 +26,19 @@ _INDIC_DIGITS = str.maketrans("०१२३४५६७८९୦୧୨୩୪୫�
 
 
 def _token_list(text: str) -> list[str]:
+    """Keep Indic vowel signs attached to the word they modify."""
     normalized = text.casefold().translate(_INDIC_DIGITS)
-    cleaned = "".join(character if character.isalnum() or character.isspace() else " " for character in normalized)
-    return [token for token in cleaned.split() if token]
+    tokens = []
+    current: list[str] = []
+    for character in normalized:
+        if character.isalnum() or unicodedata.category(character).startswith("M"):
+            current.append(character)
+        elif current:
+            tokens.append("".join(current))
+            current = []
+    if current:
+        tokens.append("".join(current))
+    return tokens
 
 
 def _tokens(text: str) -> set[str]:
@@ -46,35 +57,95 @@ def token_overlap(left: str, right: str) -> float:
 
 _STOP = {
     "a", "an", "the", "for", "of", "on", "and", "to", "in", "at", "needs", "need", "needed",
-    "relief", "kit", "kits", "village", "synthetic",
+    "relief", "kit", "kits", "village", "synthetic", "please", "thanks", "thank", "kindly",
+    "send", "request", "same", "again", "after", "near", "by", "with", "from", "this", "that",
+    "one", "another",
 }
 _PREFIX = ("household", "house", "home", "ghar", "family", "parivar", "lane", "ward")
-_FACILITY = ("school", "clinic", "temple", "river", "market", "north", "south", "east", "west")
+_DIRECTIONS = {"north", "south", "east", "west"}
+_FACILITY = {"school", "clinic", "temple", "river", "market", "shelter"} | _DIRECTIONS
+_CANON = {
+    "vidyalaya": "school", "vidyalay": "school", "विद्यालय": "school", "ବିଦ୍ୟାଳୟ": "school",
+    "hospital": "clinic", "aspatal": "clinic", "aspataal": "clinic", "अस्पताल": "clinic", "ଡାକ୍ତରଖାନା": "clinic",
+    "mandir": "temple", "mandira": "temple", "मंदिर": "temple", "ମନ୍ଦିର": "temple",
+    "bazaar": "market", "bazar": "market", "बाजार": "market", "ବଜାର": "market",
+    "sharan": "shelter", "आश्रय": "shelter",
+    "gali": "lane", "गली": "lane",
+    "nadi": "river", "नदी": "river", "ନଦୀ": "river",
+    "uttar": "north", "dakshin": "south", "purab": "east", "paschim": "west",
+    "किट": "kit", "କିଟ": "kit",
+}
 
 
-def _markers(text: str) -> set[str]:
-    tokens = _token_list(text)
+def _canon(token: str) -> str:
+    return _CANON.get(token, token)
+
+
+def _prepared(text: str) -> list[str]:
+    return [_canon(token) for token in _token_list(text)]
+
+
+def _identity_markers(tokens: list[str]) -> set[str]:
     found = set()
     for index, token in enumerate(tokens):
         if token in _PREFIX and index + 1 < len(tokens):
-            found.add(f"{token}:{tokens[index + 1]}")
-        if token in _FACILITY:
-            found.add(token)
+            nxt = tokens[index + 1]
+            if nxt in _STOP or nxt in _FACILITY:
+                continue
+            found.add(f"{token}:{nxt}")
     return found
+
+
+def _content_tokens(tokens: list[str]) -> set[str]:
+    kept = set()
+    for token in tokens:
+        if token in _STOP or token in _PREFIX or token.isdigit():
+            continue
+        kept.add(token)
+    return kept
+
+
+def _trigrams(tokens: set[str]) -> set[str]:
+    text = " ".join(sorted(tokens))
+    if len(text) < 3:
+        return {text} if text else set()
+    return {text[index : index + 3] for index in range(len(text) - 2)}
+
+
+def _jaccard(left: set[str], right: set[str]) -> float:
+    if not left and not right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    return len(left & right) / len(left | right)
 
 
 def should_suggest(quantity_left: int, quantity_right: int, text_left: str, text_right: str) -> tuple[bool, float, float]:
     """Same village and a six-hour window are required earlier. Equal quantities are not enough."""
     score = quantity_score(quantity_left, quantity_right)
     overlap = token_overlap(text_left, text_right)
-    left_markers = _markers(text_left)
-    right_markers = _markers(text_right)
-    if left_markers and right_markers and left_markers != right_markers:
+    left_tokens = _prepared(text_left)
+    right_tokens = _prepared(text_right)
+    left_identity = _identity_markers(left_tokens)
+    right_identity = _identity_markers(right_tokens)
+    if left_identity and right_identity and left_identity != right_identity:
         return False, score, overlap
-    shared = (_tokens(text_left) & _tokens(text_right)) - _STOP
-    shared.discard("")
-    close_quantity = score >= 0.75
-    suggest = overlap >= 0.55 or (overlap >= 0.28 and close_quantity and bool(shared))
+    left_places = set(left_tokens) & _FACILITY
+    right_places = set(right_tokens) & _FACILITY
+    if (left_places & _DIRECTIONS) and (right_places & _DIRECTIONS) and (left_places & _DIRECTIONS) != (right_places & _DIRECTIONS):
+        return False, score, overlap
+    left_sites = left_places - _DIRECTIONS
+    right_sites = right_places - _DIRECTIONS
+    if left_sites and right_sites and not (left_sites & right_sites):
+        return False, score, overlap
+    left_content = _content_tokens(left_tokens)
+    right_content = _content_tokens(right_tokens)
+    shared = left_content & right_content
+    if not shared:
+        return False, score, overlap
+    token_j = _jaccard(left_content, right_content)
+    char_j = _jaccard(_trigrams(left_content), _trigrams(right_content))
+    suggest = token_j >= 0.5 or (char_j >= 0.45 and token_j >= 0.34)
     return suggest, score, overlap
 
 
@@ -149,8 +220,8 @@ def suggest_for_report(db: Session, report: ExtractedReport) -> None:
                     "Same village and messages within 6 hours. "
                     f"Reported kit quantities are {report.reported_kit_quantity} and {other.reported_kit_quantity}. "
                     f"Normalised token overlap is {overlap:.2f}. "
-                    "Equal quantities are not enough. Token overlap is lexical, not a multilingual embedding, "
-                    "and a different household marker blocks the suggestion."
+                    "Equal quantities are not enough. Token overlap is lexical, not a multilingual embedding. "
+                    "A conflicting household, lane, or place marker blocks the suggestion."
                 ),
                 created_at=datetime.now(timezone.utc),
                 decided_at=None,

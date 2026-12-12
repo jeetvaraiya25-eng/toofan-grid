@@ -162,7 +162,7 @@ class RoadEdge(Base):
 class IncomingMessage(Base):
     __tablename__ = "incoming_messages"
     __table_args__ = (
-        CheckConstraint("source IN ('simulator', 'twilio', 'exotel')", name="ck_message_source"),
+        CheckConstraint("source IN ('simulator', 'twilio', 'exotel', 'android_sms')", name="ck_message_source"),
         CheckConstraint("data_origin IN ('simulator', 'provider')", name="ck_message_origin"),
         CheckConstraint("ingestion_status IN ('accepted')", name="ck_message_ingestion"),
         CheckConstraint(

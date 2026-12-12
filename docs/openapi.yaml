@@ -497,6 +497,53 @@ paths:
                   code: provider_not_configured
                   message: Exotel availability is not verified. Use the SMS simulator.
                   details: []
+  /api/v1/webhooks/android-sms/sms:
+    post:
+      operationId: ingestAndroidSms
+      tags: [Messages]
+      summary: Signed SMS Gateway for Android sms:received webhook.
+      security: []
+      parameters:
+        - in: header
+          name: X-Timestamp
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Signature
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Accepted, replayed, or ignored. The body has no SMS text and no phone number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AndroidSmsAck"
+        "401":
+          description: Missing signature, stale timestamp, or a device id that is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "501":
+          description: The signing key is empty. Unsigned requests are refused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/IntegrationUnavailable"
   /api/v1/messages:
     get:
       operationId: listMessages
@@ -1719,10 +1766,21 @@ components:
       enum: [verification_required, report_received, verified]
     MessageSource:
       type: string
-      enum: [simulator, twilio, exotel]
+      enum: [simulator, twilio, exotel, android_sms]
     MessageDataOrigin:
       type: string
       enum: [simulator, provider]
+    AndroidSmsAck:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [accepted, replayed, ignored]
+        message_id:
+          type: string
+          format: uuid
     LanguageHint:
       type: string
       enum: [odia, hindi, english, mixed, unknown]
@@ -2041,7 +2099,7 @@ components:
       properties:
         name:
           type: string
-          enum: [sms_simulator, twilio, exotel, gemini, featherless, database, solver]
+          enum: [sms_simulator, android_sms, twilio, exotel, gemini, featherless, database, solver]
         state:
           $ref: "#/components/schemas/IntegrationState"
         detail:

@@ -241,6 +241,20 @@ def integrations(db: Session, settings) -> IntegrationList:
         featherless_state = "not_configured"
         featherless_detail = "No Featherless API key is configured. Explicit SAFE and relief-kit phrases use the deterministic parser. Other messages are stored as extraction failures."
     exotel_detail = "Exotel availability is not verified. Every request returns provider_not_configured."
+    if not settings.sms_gateway_signing_key.strip():
+        android_state = "not_configured"
+        android_detail = (
+            "SMS Gateway for Android is not configured. The webhook refuses unsigned requests. "
+            "A carrier SMS has not been received."
+        )
+    else:
+        stored = db.scalar(select(func.count()).select_from(IncomingMessage).where(IncomingMessage.source == "android_sms")) or 0
+        android_state = "unavailable"
+        android_detail = (
+            f"The signing key is set and {int(stored)} signed webhook(s) are stored. "
+            "This is not a confirmed carrier delivery. The gateway phone needs internet to forward. "
+            "The sender needs cellular connectivity and does not need mobile internet."
+        )
     return IntegrationList(
         data=[
             Integration(
@@ -248,6 +262,7 @@ def integrations(db: Session, settings) -> IntegrationList:
                 state="available",
                 detail="The labelled SMS simulator is implemented. It is not a cellular carrier. Citizen SMS needs cellular connectivity and does not need mobile internet.",
             ),
+            Integration(name="android_sms", state=android_state, detail=android_detail),
             Integration(name="twilio", state=twilio_state, detail=twilio_detail),
             Integration(name="exotel", state="not_configured", detail=exotel_detail),
             Integration(name="gemini", state=gemini_state, detail=gemini_detail),
