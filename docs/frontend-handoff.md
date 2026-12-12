@@ -247,7 +247,7 @@ One approve button and one reject button, each with an actor label. Disable appr
 | Live operational road | Edge `status` on the road network |
 | Hypothetical disruption | Disruption `mode: simulation` and comparison data |
 | Simulator message | `source` and `data_origin` of `simulator` |
-| Provider message | `source` of `twilio` or `exotel`, only after that integration is actually `available` |
+| Provider message | `source` of `twilio`, `exotel`, or `android_sms`. Show `android_sms` only as a stored webhook until the integration state is `available`. It is not `available` merely because a signing key is set |
 | Demonstration event | `data_origin: demonstration` |
 | Missing benchmark | `status: not_run` |
 | Failed extraction | Report `status: extraction_failed` |

@@ -2,6 +2,19 @@
 
 This note is for an independent review of the backend. Treat the readiness report as a claim to check, not as a result to accept.
 
+## Current SMS and reliability evidence
+
+- Signed webhook: `POST /api/v1/webhooks/android-sms/sms`. Phone setup is `docs/android-sms-gateway.md`. No carrier SMS has been received. Do not treat a unit test as one.
+- Webhook-only process: `uvicorn app.main:webhook_app`. It does not mount operator routes. Do not tunnel the operator API.
+- Paced Gemini file, not combined with earlier scores: `benchmark/results/extraction-heldout-49d1092.json`. 59 of 60 were Gemini `needs_review`. One was `provider_error`. Field accuracy on the 59 was 59/59. People and families did not become kits.
+- Earlier extraction files remain separate: the 43-message section of `benchmark/results/benchmarks.json`, and `benchmark/results/extraction-heldout-c08324f.json`.
+- Fresh duplicate score: `benchmark/results/duplicate-challenge-v2.json`. Precision 0.9000, recall 0.5625. The v1 file is a different set.
+- Migration `0003_android_sms_source` adds `android_sms` to the source check. Downgrade fails if such a row exists.
+- OpenAPI lists 52 operations. `pytest -q` reported 81 passed after that route was added.
+- Featherless credits are a HackOdisha prize for the winning team, not a rule that this backend must call Featherless. No credits were purchased.
+
+The sections below are the earlier audit notes. Where they disagree with this section, this section is the later evidence.
+
 ## What to run
 
 ```text
@@ -26,7 +39,7 @@ The API used for the demonstration listens on `http://127.0.0.1:8001` with datab
 - `backend/alembic/versions/0001_initial.py` — explicit tables, revision id unchanged
 - `benchmark/run_benchmarks.py` and `benchmark/results/`
 
-There are 51 OpenAPI operations. Matching the count is not evidence that a behaviour is correct.
+The closure note said 51 OpenAPI operations. The Android SMS webhook makes 52. Matching the count is not evidence that a behaviour is correct.
 
 ## Closure evidence
 

@@ -121,6 +121,7 @@ Three ingress adapters share one internal message record:
 | Adapter | Role in the MVP |
 | --- | --- |
 | Simulator | Operator-authenticated JSON. Labelled `simulator` on every record. This is the development and demo path. |
+| SMS Gateway for Android | Signed `sms:received` webhook. The app and its public cloud are free. Phone numbers are discarded. A signed request is not a confirmed carrier delivery until a second phone sends an SMS with mobile data and Wi-Fi off. The gateway phone needs internet to forward. Setup is [android-sms-gateway.md](android-sms-gateway.md). |
 | Twilio | Form webhook, separate from the JSON API. Returns "not configured" until real credentials exist. Signature check is required once it is configured. |
 | Exotel | Reserved webhook. Availability is not verified. The endpoint stays "not configured" and does not pretend to accept a vendor payload. |
 
@@ -289,7 +290,7 @@ Derived, not stored as demand: reported kit total, verified kit total, visible n
 | --- | --- | --- |
 | `id` | UUID | |
 | `disaster_event_id` | UUID | |
-| `source` | `simulator`, `twilio`, `exotel` | |
+| `source` | `simulator`, `twilio`, `exotel`, `android_sms` | |
 | `data_origin` | `simulator`, `provider` | |
 | `idempotency_key` | string | Unique together with `source` |
 | `received_at` | datetime | |

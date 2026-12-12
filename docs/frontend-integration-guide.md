@@ -18,7 +18,7 @@ Reads, allocation, the labelled SMS simulator, structured SMS parsing, extractio
 
 Gemini is the primary extractor when `AI_PROVIDER=gemini` and `GEMINI_API_KEY` plus `GEMINI_MODEL` are set. The checked local model id is `gemini-3.5-flash-lite`. A failed Gemini call does not call Featherless. Featherless is used only when `AI_PROVIDER=featherless`.
 
-Twilio's webhook exists and returns 501 until credentials are configured. No inbound SMS has been received. Exotel returns 501. The simulator is not a cellular carrier. Citizen SMS needs cellular connectivity and does not need mobile internet. A phone with no cellular coverage cannot send SMS.
+Twilio's webhook exists and returns 501 until credentials are configured. Exotel returns 501. SMS Gateway for Android is `POST /api/v1/webhooks/android-sms/sms`. It returns 501 until `SMS_GATEWAY_SIGNING_KEY` is set, then requires `X-Timestamp` and `X-Signature`. The response is `accepted`, `replayed`, or `ignored` and contains no message text and no phone number. No carrier SMS has been confirmed. The simulator is not a cellular carrier. Citizen SMS needs cellular connectivity and does not need mobile internet. A phone with no cellular coverage cannot send SMS. The integration name `android_sms` stays `unavailable` until a person confirms a carrier delivery. Do not show it as a live inbox before that.
 
 ## States the UI must show
 

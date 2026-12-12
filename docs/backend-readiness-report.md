@@ -1,6 +1,19 @@
 # Backend readiness report
 
-The closure check below replaces the incomplete rows from the earlier table. The earlier table remains as the record of the first Phase 7 and 8 pass.
+The SMS check below is the current record. The closure check and the first Phase 7 and 8 table stay as earlier records. Do not average extraction files.
+
+## SMS and reliability check
+
+| Item | Previous | What changed | Evidence | Remaining limit | Status |
+| --- | --- | --- | --- | --- | --- |
+| Real carrier SMS | Not implemented | Signed SMS Gateway for Android webhook, revision `0003_android_sms_source`. Phone numbers are discarded. A webhook-only app excludes operator routes. | Tests accept a signed synthetic payload, reject a bad signature, replay one delivery, and leave demand unchanged until review. `pytest -q` reported 81 passed. OpenAPI lists 52 operations. | No carrier SMS has arrived. The signing key is not set. The gateway phone still has to be configured. A signed curl is not a carrier delivery. | EXTERNAL BLOCKER |
+| Gemini failures | 21 rows had no error string | Category logging, bounded retry for rate limit and timeout, no retry after quota. | One probe returned `ok` for `gemini-3.5-flash-lite`. A paced run of all 60 held-out messages at `49d1092` returned 59 Gemini `needs_review` and 1 `provider_error`. It did not stop for quota or rate limit. | The earlier 21 rows still have no stored error string. This run does not rewrite them. The one new failure is `Gemini rejected the extraction request` with no HTTP status kept. | PASS |
+| Multilingual extraction | Romanised Odia and mixed had no Gemini completion in the `c08324f` file | Same extractor, paced 3 seconds apart. | `benchmark/results/extraction-heldout-49d1092.json`: English 11/12, Hindi 12/12, Odia 12/12, Romanised Odia 12/12, mixed 12/12 Gemini schema-valid. On those 59, village, kits, category, safety, and urgency were each 59/59. People and families did not become kits. 59/60 is 98.33% schema-valid. | Synthetic held-out text, not a real cyclone corpus. Not combined with the 43-message score or the `c08324f` file. | PASS |
+| Duplicate detection | v1 precision 0.7692, recall 0.7143 | Place markers, Indic word characters, and character trigrams. Human confirmation remains required. | Fresh `duplicate_challenge_v2`, scored once: 9 true positives, 1 false positive, 19 true negatives, 7 false negatives. Precision 0.9000, recall 0.5625, F1 0.6923. | Recall is below 85%. This is not general duplicate detection. The set was not edited after the score. | PARTIAL |
+| Featherless | Unfunded | Official HackOdisha prize page lists Featherless credits for the winning team. The rules allow any stack. No credits were purchased and no grant form was submitted. | Gemini and the deterministic parser run without Featherless. | A live Featherless completion is still absent. | EXTERNAL BLOCKER |
+| Verified demand and allocation | Already tested | Unchanged rule: only a human verify changes demand. | The Android webhook test left verified kits at 90 while the report was `needs_review`. The existing allocation, certificate, and approval tests still pass. | The solver was not rewritten. | PASS |
+
+The backend is not fully ready. A carrier SMS has not reached it, duplicate recall on the fresh set is 56.25%, and Featherless has not completed a live call.
 
 ## Closure check
 
