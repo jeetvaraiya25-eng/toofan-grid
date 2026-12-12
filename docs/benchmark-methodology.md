@@ -1,6 +1,6 @@
 # Benchmark methodology
 
-**Status: a synthetic run has been stored by `benchmark/run_benchmarks.py`.** The API returns that file. It returns `not_run` when the file is absent. This document defines inputs and metrics. Scores in `benchmark/results/benchmarks.json` come from that script, not from this prose.
+**Status: a synthetic run has been stored by `benchmark/run_benchmarks.py`.** The API returns that file. It returns `not_run` when the file is absent. Unreadable evidence is `failed`, with null counts, and is not an HTTP 500. This document defines inputs and metrics. Scores in `benchmark/results/benchmarks.json` come from that script, not from this prose.
 
 Every scenario below is synthetic. None of them is a validation against a real Odisha cyclone, a real SMS corpus, or a real warehouse ledger. Demo geography used later must be labelled `demonstration`.
 

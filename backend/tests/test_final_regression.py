@@ -328,6 +328,221 @@ def test_benchmark_counts_follow_the_stored_files(tmp_path, monkeypatch):
     assert broken["file"] is None
 
 
+def test_benchmark_evidence_endpoints_keep_each_file_and_reject_bad_quantities(client, monkeypatch, tmp_path):
+    import yaml
+
+    from app.services import benchmarks
+    from tests.test_contract import CONTRACT, _assert_shape
+
+    spec = yaml.safe_load(CONTRACT.read_text())
+    historical = tmp_path / "benchmarks.json"
+    revised = tmp_path / "revised.json"
+    monkeypatch.setattr(benchmarks, "results_path", lambda: historical)
+    monkeypatch.setattr(benchmarks, "revised_results_path", lambda: revised)
+    record = {
+        "record_type": "allocation",
+        "scenario_id": "shortage-01",
+        "seed": 1,
+        "strategy": "optimisation",
+        "data_origin": "synthetic",
+        "git_revision": "synthetic",
+        "solver_status": "optimal",
+        "critical_demand_coverage_ratio": 1,
+        "total_demand_coverage_ratio": 1,
+        "worst_served_village_coverage_ratio": 1,
+        "fairness_shortfall_kits": 0,
+        "estimated_travel_time_min": 1,
+        "constraint_violation_count": 0,
+        "replanning_runtime_ms": None,
+    }
+    schemas = {
+        "/api/v1/benchmarks": "BenchmarkIndex",
+        "/api/v1/benchmarks/results": "BenchmarkResults",
+        "/api/v1/benchmarks/comparisons": "BenchmarkComparisons",
+        "/api/v1/benchmarks/scenarios/shortage-01": "BenchmarkScenario",
+    }
+
+    def write_historical(kits):
+        historical.write_text(
+            json.dumps(
+                {
+                    "git_revision": "synthetic",
+                    "generated_at": "2026-12-13T00:00:00Z",
+                    "records": [record],
+                    "details": [
+                        {"strategy": "proportional", "scenario_id": "suite-01", "allocated_kits": kits}
+                    ],
+                }
+            )
+        )
+
+    def write_revised(value):
+        revised.write_text(json.dumps({"strategies": {"proportional": [value]}}))
+
+    def fetch():
+        bodies = {}
+        for path, name in schemas.items():
+            response = client.get(path, headers=AUTH)
+            assert response.status_code == 200, (path, response.status_code, response.text)
+            body = response.json()
+            _assert_shape(spec, {"$ref": f"#/components/schemas/{name}"}, body, path)
+            bodies[path] = body
+        return bodies
+
+    def suite():
+        return fetch()["/api/v1/benchmarks"]["revised_suite"]
+
+    write_historical(42)
+    write_revised(99)
+    bodies = fetch()
+    assert bodies["/api/v1/benchmarks"]["status"] == "available"
+    assert bodies["/api/v1/benchmarks"]["revised_suite"]["historical_proportional_allocated_kits"] == 42
+    assert bodies["/api/v1/benchmarks"]["revised_suite"]["proportional_allocated_kits"] == 99
+    assert bodies["/api/v1/benchmarks/results"]["results"]
+    assert bodies["/api/v1/benchmarks/comparisons"]["comparisons"]
+    assert bodies["/api/v1/benchmarks/scenarios/shortage-01"]["metrics"]["scenario_id"] == "shortage-01"
+
+    historical.write_text("{")
+    write_revised(1183)
+    bodies = fetch()
+    assert bodies["/api/v1/benchmarks"]["status"] == "failed"
+    assert bodies["/api/v1/benchmarks"]["results_present"] is False
+    assert bodies["/api/v1/benchmarks"]["revised_suite"]["historical_proportional_allocated_kits"] is None
+    assert bodies["/api/v1/benchmarks"]["revised_suite"]["proportional_allocated_kits"] == 1183
+    assert bodies["/api/v1/benchmarks/results"]["results"] is None
+    assert bodies["/api/v1/benchmarks/comparisons"]["comparisons"] is None
+    assert bodies["/api/v1/benchmarks/scenarios/shortage-01"]["metrics"] is None
+
+    historical.unlink()
+    body = fetch()["/api/v1/benchmarks"]
+    assert body["status"] == "not_run"
+    assert body["revised_suite"]["historical_proportional_allocated_kits"] is None
+    assert body["revised_suite"]["proportional_allocated_kits"] == 1183
+
+    write_historical(897)
+    revised.write_text("not-json")
+    body = fetch()["/api/v1/benchmarks"]
+    assert body["status"] == "available"
+    assert body["revised_suite"]["historical_proportional_allocated_kits"] == 897
+    assert body["revised_suite"]["proportional_allocated_kits"] is None
+    assert body["revised_suite"]["file"] is None
+
+    revised.unlink()
+    counted = suite()
+    assert counted["historical_proportional_allocated_kits"] == 897
+    assert counted["proportional_allocated_kits"] is None
+
+    historical.unlink()
+    body = fetch()["/api/v1/benchmarks"]
+    assert body["status"] == "not_run"
+    assert body["revised_suite"]["historical_proportional_allocated_kits"] is None
+    assert body["revised_suite"]["proportional_allocated_kits"] is None
+
+    historical.write_bytes(b"\xff")
+    revised.write_bytes(b"\xff")
+    body = fetch()["/api/v1/benchmarks"]
+    assert body["status"] == "failed"
+    assert body["revised_suite"]["historical_proportional_allocated_kits"] is None
+    assert body["revised_suite"]["proportional_allocated_kits"] is None
+
+    write_historical(5)
+    for value, expected in ((-3, None), (0, 0), (7, 7)):
+        write_revised(value)
+        counted = suite()
+        assert counted["proportional_allocated_kits"] == expected
+        assert counted["historical_proportional_allocated_kits"] == 5
+    revised.write_text(json.dumps({"strategies": {}}))
+    assert suite()["proportional_allocated_kits"] is None
+    revised.write_text(json.dumps({"strategies": {"proportional": ["7"]}}))
+    assert suite()["proportional_allocated_kits"] is None
+    revised.write_text(json.dumps({"strategies": {"proportional": [True]}}))
+    assert suite()["proportional_allocated_kits"] is None
+    revised.write_text(json.dumps({"strategies": {"proportional": [1.5]}}))
+    assert suite()["proportional_allocated_kits"] is None
+
+    write_revised(11)
+    for kits, expected in ((-1, None), (0, 0), (12, 12)):
+        write_historical(kits)
+        counted = suite()
+        assert counted["historical_proportional_allocated_kits"] == expected
+        assert counted["proportional_allocated_kits"] == 11
+    historical.write_text(
+        json.dumps(
+            {
+                "git_revision": "synthetic",
+                "generated_at": "2026-12-13T00:00:00Z",
+                "records": [record],
+                "details": [{"strategy": "proportional", "scenario_id": "suite-01"}],
+            }
+        )
+    )
+    assert suite()["historical_proportional_allocated_kits"] is None
+    assert suite()["proportional_allocated_kits"] == 11
+    historical.write_text(
+        json.dumps(
+            {
+                "git_revision": "synthetic",
+                "generated_at": "2026-12-13T00:00:00Z",
+                "records": [record],
+                "details": [
+                    {"strategy": "proportional", "scenario_id": "suite-01", "allocated_kits": True}
+                ],
+            }
+        )
+    )
+    assert suite()["historical_proportional_allocated_kits"] is None
+    historical.write_text(
+        json.dumps(
+            {
+                "git_revision": "synthetic",
+                "generated_at": "2026-12-13T00:00:00Z",
+                "records": [record],
+                "details": [
+                    {"strategy": "proportional", "scenario_id": "suite-01", "allocated_kits": 1.5}
+                ],
+            }
+        )
+    )
+    assert suite()["historical_proportional_allocated_kits"] is None
+    historical.write_text(
+        json.dumps(
+            {
+                "git_revision": "synthetic",
+                "generated_at": "2026-12-13T00:00:00Z",
+                "records": [record],
+                "details": [
+                    {"strategy": "proportional", "scenario_id": "suite-01", "allocated_kits": 4},
+                    {"strategy": "proportional", "scenario_id": "suite-02", "allocated_kits": -1},
+                ],
+            }
+        )
+    )
+    assert suite()["historical_proportional_allocated_kits"] is None
+    assert suite()["proportional_allocated_kits"] == 11
+
+
+def test_published_benchmark_endpoint_reads_the_stored_files(client):
+    import yaml
+
+    from tests.test_contract import CONTRACT, _assert_shape
+
+    spec = yaml.safe_load(CONTRACT.read_text())
+    paths = {
+        "/api/v1/benchmarks": "BenchmarkIndex",
+        "/api/v1/benchmarks/results": "BenchmarkResults",
+        "/api/v1/benchmarks/comparisons": "BenchmarkComparisons",
+        "/api/v1/benchmarks/scenarios/shortage-01": "BenchmarkScenario",
+    }
+    for path, name in paths.items():
+        response = client.get(path, headers=AUTH)
+        assert response.status_code == 200, (path, response.status_code, response.text)
+        _assert_shape(spec, {"$ref": f"#/components/schemas/{name}"}, response.json(), path)
+    suite = client.get("/api/v1/benchmarks", headers=AUTH).json()["revised_suite"]
+    assert suite["historical_proportional_allocated_kits"] == 897
+    assert suite["proportional_allocated_kits"] == 1183
+    assert suite["replaces_historical_rows"] is False
+
+
 def test_published_benchmark_files_keep_their_recorded_totals():
     from app.services.benchmarks import _revised_suite
 

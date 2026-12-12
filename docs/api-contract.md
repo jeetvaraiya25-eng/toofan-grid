@@ -1102,7 +1102,7 @@ Auth: operator.
 }
 ```
 
-`status` may later be `available` or `failed`. `failed` still has `results_present: false` and a note that names the error. Neither status is an excuse to fill ratios.
+`status` may later be `available` or `failed`. `failed` still has `results_present: false` and a note that names the error. Neither status is an excuse to fill ratios. A missing historical file stays `not_run`. A historical file that cannot be read returns `failed` on the benchmark reads and does not return HTTP 500. `revised_suite` is loaded on its own: a bad historical file does not hide a readable revised total, and a bad revised file does not hide a readable historical total. A count is null when its evidence is missing, unreadable, negative, a boolean, or not an integer. Zero is a stored total. An invalid quantity is not reported as zero.
 
 ### GET /api/v1/benchmarks/results
 
