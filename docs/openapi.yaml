@@ -1284,6 +1284,97 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+  /api/v1/verification-priorities:
+    get:
+      operationId: listVerificationPriorities
+      tags: [Villages]
+      summary: Explainable contact-verification priority. Silence does not create demand.
+      security: [{operatorBearer: []}]
+      responses:
+        "200":
+          description: Priority rows for the active event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationPriorities"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/allocation-runs/{run_id}/explanation:
+    get:
+      operationId: getAllocationExplanation
+      tags: [Allocation]
+      summary: Observed reasons for a stored allocation. Not a language-model explanation.
+      security: [{operatorBearer: []}]
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Village-level observations from the stored snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationExplanation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/allocation-runs/{run_id}/bottlenecks:
+    get:
+      operationId: getAllocationBottlenecks
+      tags: [Allocation]
+      summary: Observed resource use. Exhaustion is not proof of a unique bottleneck.
+      security: [{operatorBearer: []}]
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Warehouse use and unmet demand from the stored run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationBottlenecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/allocation-runs/{run_id}/counterfactuals:
+    post:
+      operationId: postAllocationCounterfactuals
+      tags: [Allocation]
+      summary: Solve copied snapshots with extra resources. Operational state is not changed.
+      security: [{operatorBearer: []}]
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Ranked counterfactual solves.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationCounterfactuals"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/allocation-runs/{run_id}/certificate:
+    get:
+      operationId: getAllocationCertificate
+      tags: [Allocation]
+      summary: Independent constraint check of stored shipments. Not a formal proof.
+      security: [{operatorBearer: []}]
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Validation certificate for the stored run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationCertificate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     operatorBearer:
@@ -1701,7 +1792,97 @@ components:
       enum: [message_accepted, message_replayed, extraction_completed, extraction_failed, report_verified, report_rejected, duplicate_confirmed, duplicate_rejected, inventory_updated, fleet_updated, road_closed, road_reopened, inventory_simulated, allocation_created, allocation_approved, allocation_rejected, allocation_revised]
     StrategyId:
       type: string
-      enum: [first_come_first_served, proportional, optimisation]
+      enum: [first_come_first_served, proportional, urgency_greedy, optimisation]
+    VerificationPriorities:
+      type: object
+      additionalProperties: false
+      required: [demand_implied, data]
+      properties:
+        demand_implied:
+          type: boolean
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    AllocationExplanation:
+      type: object
+      additionalProperties: true
+      required: [allocation_run_id, solver_status, proven_optimal, villages, limitations]
+      properties:
+        allocation_run_id:
+          type: string
+        solver_status:
+          type: string
+        proven_optimal:
+          type: boolean
+        villages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        limitations:
+          type: string
+    AllocationBottlenecks:
+      type: object
+      additionalProperties: true
+      required: [allocation_run_id, unmet_demand_kits, resources, limitations]
+      properties:
+        allocation_run_id:
+          type: string
+        unmet_demand_kits:
+          type: integer
+        unreachable_villages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        resources:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        limitations:
+          type: string
+    AllocationCounterfactuals:
+      type: object
+      additionalProperties: true
+      required: [allocation_run_id, baseline_allocated_kits, scenarios, ranking, limitations]
+      properties:
+        allocation_run_id:
+          type: string
+        baseline_allocated_kits:
+          type: integer
+        scenarios:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        ranking:
+          type: string
+        limitations:
+          type: string
+    AllocationCertificate:
+      type: object
+      additionalProperties: true
+      required: [allocation_run_id, snapshot_sha256, solver_status, proven_optimal, violation_count, valid, certificate_kind, limitations]
+      properties:
+        allocation_run_id:
+          type: string
+        snapshot_sha256:
+          type: string
+        solver_status:
+          type: string
+        proven_optimal:
+          type: boolean
+        violation_count:
+          type: integer
+        valid:
+          type: boolean
+        certificate_kind:
+          type: string
+        limitations:
+          type: string
     ActorLabel:
       type: string
       minLength: 1

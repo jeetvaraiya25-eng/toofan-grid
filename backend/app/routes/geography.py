@@ -17,6 +17,7 @@ from app.schemas.responses import (
     VillagePage,
 )
 from app.services import reads
+from app.services.contacts import verification_priority
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_operator)])
 
@@ -62,6 +63,11 @@ def verification_queue(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> VerificationQueue:
     return reads.verification_queue(db, limit, offset)
+
+
+@router.get("/verification-priorities")
+def verification_priorities(db: Session = Depends(get_db)) -> dict:
+    return {"demand_implied": False, "data": verification_priority(db)}
 
 
 @router.get("/road-network", response_model=RoadNetwork)

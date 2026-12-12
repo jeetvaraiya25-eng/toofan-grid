@@ -13,7 +13,7 @@ DOCUMENTED = (
     "extraction-01",
     "duplicates-01",
 )
-STRATEGIES = ("first_come_first_served", "proportional", "optimisation")
+STRATEGIES = ("first_come_first_served", "proportional", "urgency_greedy", "optimisation")
 
 
 def results_path() -> Path:

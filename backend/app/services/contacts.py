@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.database.models import ExtractedReport, IncomingMessage, Incident, Village
+from app.database.models import DisasterEvent, ExtractedReport, IncomingMessage, Incident, Village
 
 
 def _aware(value: datetime) -> datetime:
@@ -58,6 +58,52 @@ def refresh_village(db: Session, village_id: UUID | None) -> None:
     else:
         village.contact_status = "verification_required"
     village.updated_at = datetime.now(timezone.utc)
+
+
+def verification_priority(db: Session, now: datetime | None = None) -> list[dict]:
+    """Contact-review priority. Silence raises the score and does not create relief demand."""
+    now = now or datetime.now(timezone.utc)
+    event = db.scalar(select(DisasterEvent).where(DisasterEvent.status == "active"))
+    if event is None:
+        return []
+    rows = []
+    for village in db.scalars(select(Village).where(Village.disaster_event_id == event.id)).all():
+        reports = list(db.scalars(select(ExtractedReport).where(ExtractedReport.village_id == village.id)).all())
+        kits = verified_kits(db, village.id)
+        gap = classify_gap(village, kits, now=now)
+        score = 0
+        reasons = []
+        if gap == "no_contact":
+            score += 40
+            reasons.append("never_contacted")
+        elif gap == "stale_contact":
+            score += 30
+            reasons.append("stale_contact")
+        if any(report.status == "extraction_failed" for report in reports):
+            score += 20
+            reasons.append("extraction_failure")
+        if any(report.status in {"needs_review", "pending", "extracted"} for report in reports):
+            score += 15
+            reasons.append("pending_review")
+        if score >= 40:
+            band = "high"
+        elif score >= 15:
+            band = "medium"
+        else:
+            band = "low"
+        rows.append(
+            {
+                "village_id": str(village.id),
+                "village_name": village.name,
+                "priority_score": score,
+                "priority_band": band,
+                "reasons": reasons,
+                "gap": gap,
+                "demand_implied": False,
+            }
+        )
+    rows.sort(key=lambda item: (-item["priority_score"], item["village_name"]))
+    return rows
 
 
 def verified_kits(db: Session, village_id: UUID) -> int:
