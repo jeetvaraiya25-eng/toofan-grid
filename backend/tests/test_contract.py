@@ -32,7 +32,20 @@ IMPLEMENTED = {
     "/api/v1/road-network": "RoadNetwork",
     "/api/v1/warehouses": "WarehousePage",
     "/api/v1/warehouses/{warehouse_id}": "Warehouse",
+    "/api/v1/warehouses/{warehouse_id}/inventory": "Warehouse",
+    "/api/v1/warehouses/{warehouse_id}/fleet": "Warehouse",
     "/api/v1/demand/verified": "VerifiedDemand",
+    "/api/v1/allocation-parameters": "AllocationParameterInfo",
+    "/api/v1/allocation-runs": "AllocationRunPage",
+    "/api/v1/allocation-runs/{run_id}": "AllocationRun",
+    "/api/v1/allocation-runs/{run_id}/approval": "AllocationRun",
+    "/api/v1/allocation-runs/{run_id}/revisions": "AllocationRun",
+    "/api/v1/allocation-comparisons": "AllocationComparison",
+    "/api/v1/disruptions/road-closures": "Disruption",
+    "/api/v1/disruptions/road-reopens": "Disruption",
+    "/api/v1/disruptions/inventory-simulations": "Disruption",
+    "/api/v1/disruptions": "DisruptionPage",
+    "/api/v1/audit-events": "AuditPage",
 }
 
 
@@ -110,8 +123,8 @@ def test_contract_file_is_valid_openapi():
 def test_running_schema_lists_only_implemented_routes(seeded):
     live = seeded.get("/openapi.json").json()
     assert set(live["paths"]) == set(IMPLEMENTED)
-    assert "/api/v1/allocation-runs" not in live["paths"]
     assert "/api/v1/messages/simulations" not in live["paths"]
+    assert "/api/v1/benchmarks" not in live["paths"]
 
 
 def test_live_payloads_match_contract_required_fields(seeded):
@@ -143,6 +156,10 @@ def test_live_payloads_match_contract_required_fields(seeded):
             f"/api/v1/warehouses/{PURI_WAREHOUSE_ID}", headers=AUTH
         ),
         "/api/v1/demand/verified": seeded.get("/api/v1/demand/verified", headers=AUTH),
+        "/api/v1/allocation-parameters": seeded.get("/api/v1/allocation-parameters", headers=AUTH),
+        "/api/v1/allocation-runs": seeded.get("/api/v1/allocation-runs", headers=AUTH),
+        "/api/v1/disruptions": seeded.get("/api/v1/disruptions", headers=AUTH),
+        "/api/v1/audit-events": seeded.get("/api/v1/audit-events", headers=AUTH),
     }
     for path, response in calls.items():
         assert response.status_code == 200, path

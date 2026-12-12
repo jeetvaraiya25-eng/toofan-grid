@@ -7,6 +7,12 @@ from app.optimization.types import SolveInput, SolveResult
 def explain(problem: SolveInput, result: SolveResult) -> str:
     demand = sum(village.demand for village in problem.villages)
     inventory = sum(warehouse.inventory for warehouse in problem.warehouses)
+    if result.status not in {"optimal", "feasible"}:
+        return (
+            "This is a recommendation, not a delivery. Approval does not dispatch a vehicle or consume stock. "
+            f"Solver status: {result.status}. No usable allocation was returned. "
+            f"Verified demand is {demand} kits. Snapshot inventory is {inventory} kits."
+        )
     allocated = sum(shipment.kits for shipment in result.shipments)
     unmet = sum(result.unmet.values()) if result.unmet else (demand if result.status != "optimal" or problem.villages else 0)
     if result.status == "optimal" and not problem.villages:

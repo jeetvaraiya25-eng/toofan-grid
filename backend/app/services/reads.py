@@ -242,8 +242,8 @@ def _solver_state() -> tuple[str, str]:
     try:
         import ortools  # noqa: F401
     except ImportError:
-        return "not_configured", "OR-Tools is not installed. Allocation is not implemented."
-    return "available", "OR-Tools is installed. The allocation endpoint is not implemented yet."
+        return "not_configured", "OR-Tools is not installed. Allocation cannot be solved."
+    return "available", "OR-Tools CP-SAT solves allocation runs in this process. It does not dispatch vehicles."
 
 
 def dashboard_summary(db: Session) -> DashboardSummary:
