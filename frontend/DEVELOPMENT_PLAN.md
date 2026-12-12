@@ -1,0 +1,5 @@
+# Toofan Grid frontend
+Build only under frontend. Keep bf720b4 frozen, localhost only. Read the contract and generate schema.ts. Build a restricted proxy, implement the public narrative and operator routes, then verify on private databases, inspect desktop and phone captures and refine. Stop for personal review.
+
+## Design study
+Considered a 3D globe, a typographic incident log and a photographic storm atlas. The last gives immediate scale without a WebGL prerequisite. [NASA Eyes](https://science.nasa.gov/eyes/) informed spatial exploration, [Linear](https://linear.app/) informed restrained navigation. Reviewed [R3F](https://github.com/pmndrs/react-three-fiber), [Motion](https://motion.dev/docs/scroll), [Radix](https://www.radix-ui.com/primitives), [Apple materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Leaflet](https://leafletjs.com/). Use local imagery, CSS blur with opaque fallback, native form controls and SVG for this small synthetic graph. No third-party tiles or hosted fonts. React and Vite support split page bundles. Node can serve the production files and keep the credential entirely server-side.
