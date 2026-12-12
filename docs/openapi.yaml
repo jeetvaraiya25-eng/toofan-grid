@@ -1,0 +1,3333 @@
+openapi: 3.1.0
+info:
+  title: Toofan Grid API
+  version: 1.0.0
+  summary: Decision-support API for cyclone relief allocation. Not implemented.
+  description: |
+    Shared contract for the Toofan Grid hackathon MVP. No server implements
+    this file yet. Human-readable rules are in docs/api-contract.md.
+    Benchmark examples are the not-run state. The allocation example named
+    TextbookAllocationRun is the hand-worked instance in
+    docs/optimization-model.md. It is not a stored run and not a benchmark result.
+    Approval never means physical delivery.
+servers:
+  - url: http://localhost:8000
+    description: Local backend origin. Nothing is listening in this phase.
+tags:
+  - name: System
+  - name: Dashboard
+  - name: Villages
+  - name: Messages
+  - name: Resources
+  - name: Allocation
+  - name: Disruptions
+  - name: Benchmarks
+  - name: Audit
+security:
+  - operatorBearer: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [System]
+      summary: Process liveness.
+      security: []
+      responses:
+        "200":
+          description: Process is up. Dependencies are not checked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+  /ready:
+    get:
+      operationId: getReady
+      tags: [System]
+      summary: Database readiness.
+      security: []
+      responses:
+        "200":
+          description: Database check passed. Optional providers are ignored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+              example:
+                status: ready
+                checks:
+                  database: ok
+        "503":
+          description: Database is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotReady"
+              example:
+                status: not_ready
+                checks:
+                  database: unavailable
+  /api/v1/public/overview:
+    get:
+      operationId: getPublicOverview
+      tags: [System]
+      summary: Public aggregate counts with no message text.
+      security: []
+      responses:
+        "200":
+          description: Empty overview when no event is active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicOverview"
+              example:
+                data_origin: none
+                disaster_event: null
+                village_count: 0
+                verification_required_count: 0
+                verified_kit_demand: 0
+                latest_allocation: null
+  /api/v1/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [Dashboard]
+      summary: Operator dashboard counts for the active event.
+      responses:
+        "200":
+          description: Empty dashboard when no event is active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+              example:
+                generated_at: "2026-12-12T06:30:00Z"
+                disaster_event: null
+                messages_received: 0
+                reports_needs_review: 0
+                duplicate_candidates_open: 0
+                verification_required_count: 0
+                verified_kit_demand: 0
+                available_kits: 0
+                available_vehicles: 0
+                latest_allocation_run_id: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/disaster-events/active:
+    get:
+      operationId: getActiveDisasterEvent
+      tags: [Dashboard]
+      summary: The single active disaster event, or null.
+      responses:
+        "200":
+          description: Null data is the empty state, not a 404.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisasterEventEnvelope"
+              example:
+                data: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/dashboard/village-statistics:
+    get:
+      operationId: getVillageStatistics
+      tags: [Dashboard]
+      summary: Contact-status counts. Silence is not demand.
+      responses:
+        "200":
+          description: Village contact statistics.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageStatistics"
+              example:
+                village_count: 0
+                by_contact_status:
+                  verification_required: 0
+                  report_received: 0
+                  verified: 0
+                verified_need_village_count: 0
+                verified_no_need_village_count: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/dashboard/resources:
+    get:
+      operationId: getDashboardResources
+      tags: [Dashboard]
+      summary: Live kit and vehicle totals.
+      responses:
+        "200":
+          description: Resource totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResources"
+              example:
+                warehouse_count: 0
+                inventory_kits: 0
+                vehicle_count: 0
+                vehicle_capacity_kits_total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags: [Dashboard]
+      summary: Recent audit events.
+      parameters:
+        - $ref: "#/components/parameters/ActivityLimit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Audit page. Default limit is 20.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+              example:
+                data: []
+                page:
+                  limit: 20
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/integrations:
+    get:
+      operationId: getIntegrations
+      tags: [Dashboard]
+      summary: Availability of simulator, providers, model, database, and solver.
+      responses:
+        "200":
+          description: Integration states. Unavailable is not rewritten as success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationList"
+              example:
+                data:
+                  - name: sms_simulator
+                    state: available
+                    detail: Local simulator. Not a cellular carrier.
+                  - name: twilio
+                    state: not_configured
+                    detail: Availability has not been verified.
+                  - name: exotel
+                    state: not_configured
+                    detail: Availability has not been verified.
+                  - name: featherless
+                    state: not_configured
+                    detail: No API key is configured. Extraction will not invent fields.
+                  - name: database
+                    state: available
+                    detail: Primary store.
+                  - name: solver
+                    state: available
+                    detail: OR-Tools CP-SAT is in-process.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/villages:
+    get:
+      operationId: listVillages
+      tags: [Villages]
+      summary: List monitored villages.
+      parameters:
+        - $ref: "#/components/parameters/ContactStatus"
+        - $ref: "#/components/parameters/District"
+        - $ref: "#/components/parameters/NameQuery"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Village page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillagePage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/villages/{village_id}:
+    get:
+      operationId: getVillage
+      tags: [Villages]
+      summary: Village detail.
+      parameters:
+        - $ref: "#/components/parameters/VillageId"
+      responses:
+        "200":
+          description: One village.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/villages/{village_id}/reports:
+    get:
+      operationId: listVillageReports
+      tags: [Villages]
+      summary: Extracted reports linked to a village.
+      parameters:
+        - $ref: "#/components/parameters/VillageId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Report page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractedReportPage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/villages/{village_id}/demand:
+    get:
+      operationId: getVillageDemand
+      tags: [Villages]
+      summary: Reported and verified kit demand for one village.
+      parameters:
+        - $ref: "#/components/parameters/VillageId"
+      responses:
+        "200":
+          description: Zeros here do not by themselves mean verified no-need. Read contact_status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageDemand"
+              example:
+                village_id: "22222222-2222-4222-8222-222222222224"
+                reported_kit_quantity: 0
+                verified_kit_quantity: 0
+                other_needs: []
+                demand_records: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/verification-queue:
+    get:
+      operationId: listVerificationQueue
+      tags: [Villages]
+      summary: Villages with no verified contact. Demand is not implied.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: demand_implied is always false.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationQueue"
+              example:
+                demand_implied: false
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/road-network:
+    get:
+      operationId: getRoadNetwork
+      tags: [Villages]
+      summary: Full stored road graph for the active event.
+      responses:
+        "200":
+          description: Empty arrays when no graph is seeded. Missing edges are not open roads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadNetwork"
+              example:
+                nodes: []
+                edges: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/messages/simulations:
+    post:
+      operationId: createSimulatedMessage
+      tags: [Messages]
+      summary: Ingest a labelled simulated SMS. Not a carrier delivery.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SimulationRequest"
+            example:
+              disaster_event_id: "11111111-1111-4111-8111-111111111111"
+              raw_text: Need shelter kits near the school.
+              language_hint: english
+              received_at: "2026-12-12T06:30:00Z"
+      responses:
+        "201":
+          description: Message stored. Extraction may have failed without guessed fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationResponse"
+              example:
+                idempotent_replay: false
+                data_origin: simulator
+                message:
+                  id: "55555555-5555-4555-8555-555555555555"
+                  disaster_event_id: "11111111-1111-4111-8111-111111111111"
+                  source: simulator
+                  data_origin: simulator
+                  received_at: "2026-12-12T06:30:00Z"
+                  raw_text: Need shelter kits near the school.
+                  language_hint: english
+                  provider_message_ref: null
+                  ingestion_status: accepted
+                  extracted_report_id: "66666666-6666-4666-8666-666666666666"
+                  created_at: "2026-12-12T06:30:00Z"
+                extracted_report:
+                  id: "66666666-6666-4666-8666-666666666666"
+                  incoming_message_id: "55555555-5555-4555-8555-555555555555"
+                  disaster_event_id: "11111111-1111-4111-8111-111111111111"
+                  village_id: null
+                  incident_id: null
+                  status: extraction_failed
+                  confidence: unknown
+                  safety_status: unknown
+                  urgency: unknown
+                  reported_kit_quantity: 0
+                  verified_kit_quantity: null
+                  needs: []
+                  evidence_summary: ""
+                  extraction_error: Featherless was unavailable. No fields were inferred.
+                  reviewed_at: null
+                  reviewer_label: null
+                  created_at: "2026-12-12T06:30:00Z"
+                  updated_at: "2026-12-12T06:30:00Z"
+        "200":
+          description: Idempotent replay of the same body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/webhooks/twilio/sms:
+    post:
+      operationId: ingestTwilioSms
+      tags: [Messages]
+      summary: Twilio inbound SMS form. Separate from the JSON simulator.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/TwilioInboundForm"
+      responses:
+        "200":
+          description: Empty body after Twilio is configured. Accept or replay.
+        "401":
+          description: Invalid Twilio signature after the provider is configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "501":
+          description: Twilio is not configured. This is the only response until credentials exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: provider_not_configured
+                  message: Twilio is not configured. Use the SMS simulator.
+                  details: []
+        "503":
+          $ref: "#/components/responses/IntegrationUnavailable"
+  /api/v1/webhooks/exotel/sms:
+    post:
+      operationId: ingestExotelSms
+      tags: [Messages]
+      summary: Reserved Exotel route. Vendor payload is not specified.
+      security: []
+      responses:
+        "501":
+          description: Every request returns not configured. Availability is not verified.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: provider_not_configured
+                  message: Exotel availability is not verified. Use the SMS simulator.
+                  details: []
+  /api/v1/messages:
+    get:
+      operationId: listMessages
+      tags: [Messages]
+      summary: List incoming messages for the active event.
+      parameters:
+        - $ref: "#/components/parameters/MessageSource"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Message page. Operator-only because raw_text is included.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/messages/{message_id}:
+    get:
+      operationId: getMessage
+      tags: [Messages]
+      summary: One incoming message.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+      responses:
+        "200":
+          description: Message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncomingMessage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/extracted-reports:
+    get:
+      operationId: listExtractedReports
+      tags: [Messages]
+      summary: List extracted reports.
+      parameters:
+        - $ref: "#/components/parameters/ReportStatus"
+        - $ref: "#/components/parameters/VillageIdQuery"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Report page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractedReportPage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/extracted-reports/{report_id}:
+    get:
+      operationId: getExtractedReport
+      tags: [Messages]
+      summary: One extracted report.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      responses:
+        "200":
+          description: Report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractedReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/extracted-reports/{report_id}/reviews:
+    post:
+      operationId: reviewExtractedReport
+      tags: [Messages]
+      summary: Verify or reject an extracted report.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+            example:
+              decision: verify
+              village_id: "22222222-2222-4222-8222-222222222221"
+              safety_status: unsafe
+              urgency: critical
+              verified_kit_quantity: 8
+              other_needs:
+                - category: medical
+                  quantity: 1
+                  urgency: high
+              reviewer_label: Control room
+      responses:
+        "200":
+          description: Updated report. demand_record is null when rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/duplicate-candidates:
+    get:
+      operationId: listDuplicateCandidates
+      tags: [Messages]
+      summary: List duplicate suggestions. They are not merges.
+      parameters:
+        - $ref: "#/components/parameters/DuplicateStatus"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Duplicate page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicatePage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/duplicate-candidates/{candidate_id}/decisions:
+    post:
+      operationId: decideDuplicateCandidate
+      tags: [Messages]
+      summary: Confirm the same incident or reject the suggestion.
+      parameters:
+        - $ref: "#/components/parameters/CandidateId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DuplicateDecisionRequest"
+            example:
+              decision: confirm_same
+              reviewer_label: Control room
+      responses:
+        "200":
+          description: Updated candidate. Confirm uses the max verified kit quantity, not the sum.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateCandidate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/warehouses:
+    get:
+      operationId: listWarehouses
+      tags: [Resources]
+      summary: List warehouses and their live stock.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Warehouse page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehousePage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/warehouses/{warehouse_id}:
+    get:
+      operationId: getWarehouse
+      tags: [Resources]
+      summary: One warehouse.
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Warehouse.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/warehouses/{warehouse_id}/inventory:
+    patch:
+      operationId: updateWarehouseInventory
+      tags: [Resources]
+      summary: Set live kit inventory. Does not rewrite past plans.
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventoryPatch"
+            example:
+              inventory_kits: 10
+              actor_label: Control room
+      responses:
+        "200":
+          description: Updated warehouse.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/warehouses/{warehouse_id}/fleet:
+    patch:
+      operationId: updateWarehouseFleet
+      tags: [Resources]
+      summary: Set live vehicle count and per-vehicle capacity.
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FleetPatch"
+            example:
+              vehicle_count: 1
+              vehicle_capacity_kits: 8
+              actor_label: Control room
+      responses:
+        "200":
+          description: Updated warehouse.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/demand/verified:
+    get:
+      operationId: getVerifiedDemand
+      tags: [Resources]
+      summary: Verified relief-kit demand only.
+      responses:
+        "200":
+          description: Silent villages are omitted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifiedDemand"
+              example:
+                commodity: relief_kit
+                total_verified_kits: 0
+                by_village: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/allocation-parameters:
+    get:
+      operationId: getAllocationParameters
+      tags: [Allocation]
+      summary: Allowed fairness and urgency bounds.
+      responses:
+        "200":
+          description: Parameter limits. The fleet model is one direct trip per vehicle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationParameterInfo"
+              example:
+                fairness_target_ratio:
+                  minimum: 0
+                  maximum: 1
+                  default: 0.5
+                  step: 0.05
+                urgency_weights:
+                  low: 1
+                  medium: 2
+                  high: 4
+                  critical: 8
+                  unknown: 1
+                urgency_weight_bounds:
+                  minimum: 1
+                  maximum: 20
+                  order: critical >= high >= medium >= low >= 1 and unknown <= low
+                solver_time_limit_seconds: 5
+                commodity: relief_kit
+                fleet_model: one_direct_trip_per_vehicle
+                max_villages: 30
+                max_warehouses: 6
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/allocation-runs:
+    get:
+      operationId: listAllocationRuns
+      tags: [Allocation]
+      summary: Allocation history, newest first.
+      parameters:
+        - $ref: "#/components/parameters/ApprovalStatus"
+        - $ref: "#/components/parameters/RunKind"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Run page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationRunPage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      operationId: createAllocationRun
+      tags: [Allocation]
+      summary: Solve a new original plan from current live inputs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAllocationRequest"
+            example:
+              disaster_event_id: "11111111-1111-4111-8111-111111111111"
+              fairness_target_ratio: 0.5
+              urgency_weights:
+                low: 1
+                medium: 2
+                high: 4
+                critical: 8
+                unknown: 1
+              actor_label: Control room
+      responses:
+        "201":
+          description: |
+            Run stored for every solver status, including infeasible and timeout.
+            The example is the hand-worked textbook instance, not a measured run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationRun"
+              examples:
+                textbook:
+                  $ref: "#/components/examples/TextbookAllocationRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/allocation-runs/{run_id}:
+    get:
+      operationId: getAllocationRun
+      tags: [Allocation]
+      summary: One allocation run, including metrics and explanation.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Run. Textbook example is illustrative only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationRun"
+              examples:
+                textbook:
+                  $ref: "#/components/examples/TextbookAllocationRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/allocation-runs/{run_id}/approval:
+    post:
+      operationId: decideAllocationRun
+      tags: [Allocation]
+      summary: Approve or reject a proposed run. Approval is not delivery.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalRequest"
+            example:
+              decision: approve
+              actor_label: District official
+      responses:
+        "200":
+          description: Updated run. Kit numbers are unchanged by this call.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/allocation-runs/{run_id}/revisions:
+    post:
+      operationId: reviseAllocationRun
+      tags: [Allocation]
+      summary: Solve a new run from the parent snapshot plus disruption overlays.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevisionRequest"
+            example:
+              disruption_ids:
+                - "88888888-8888-4888-8888-888888888888"
+              fairness_target_ratio: 0.5
+              actor_label: Control room
+      responses:
+        "201":
+          description: New run. The parent quantities are not modified.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/allocation-comparisons:
+    get:
+      operationId: compareAllocationRuns
+      tags: [Allocation]
+      summary: Compare two stored runs. Does not re-solve.
+      parameters:
+        - $ref: "#/components/parameters/BaselineRunId"
+        - $ref: "#/components/parameters/RevisedRunId"
+      responses:
+        "200":
+          description: Shape example with equal textbook totals. Not a measured replan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllocationComparison"
+              example:
+                baseline_run_id: "44444444-4444-4444-8444-444444444444"
+                revised_run_id: "44444444-4444-4444-8444-444444444445"
+                approval_means_delivery: false
+                same_demand_snapshot: true
+                baseline:
+                  solver_status: optimal
+                  approval_status: proposed
+                  total_allocated_kits: 14
+                  unmet_demand_kits: 4
+                  critical_village_coverage_ratio: 1
+                  worst_served_village_coverage_ratio: 1
+                  estimated_travel_time_min: 35
+                  fairness_shortfall_kits_total: 0
+                revised:
+                  solver_status: optimal
+                  approval_status: proposed
+                  total_allocated_kits: 14
+                  unmet_demand_kits: 4
+                  critical_village_coverage_ratio: 1
+                  worst_served_village_coverage_ratio: 1
+                  estimated_travel_time_min: 35
+                  fairness_shortfall_kits_total: 0
+                deltas:
+                  total_allocated_kits: 0
+                  unmet_demand_kits: 0
+                  estimated_travel_time_min: 0
+                village_deltas: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/disruptions/road-closures:
+    post:
+      operationId: closeRoad
+      tags: [Disruptions]
+      summary: Close a road operationally or as a hypothetical simulation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoadDisruptionRequest"
+            example:
+              mode: simulation
+              road_edge_id: "77777777-7777-4777-8777-777777777771"
+              actor_label: Control room
+              note: What-if closure
+      responses:
+        "201":
+          description: Disruption stored. Simulation does not change the live edge.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Disruption"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/disruptions/road-reopens:
+    post:
+      operationId: reopenRoad
+      tags: [Disruptions]
+      summary: Reopen a road operationally or as a hypothetical overlay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoadDisruptionRequest"
+      responses:
+        "201":
+          description: Disruption stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Disruption"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/disruptions/inventory-simulations:
+    post:
+      operationId: simulateInventoryReduction
+      tags: [Disruptions]
+      summary: Record a hypothetical stock reduction. Live inventory is unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventorySimulationRequest"
+            example:
+              warehouse_id: "33333333-3333-4333-8333-333333333331"
+              resulting_inventory_kits: 4
+              actor_label: Control room
+              note: What-if stock loss
+      responses:
+        "201":
+          description: Hypothetical disruption.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Disruption"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/disruptions:
+    get:
+      operationId: listDisruptions
+      tags: [Disruptions]
+      summary: Disruption history, newest first.
+      parameters:
+        - $ref: "#/components/parameters/DisruptionKind"
+        - $ref: "#/components/parameters/DisruptionMode"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Disruption page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisruptionPage"
+              example:
+                data: []
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/benchmarks:
+    get:
+      operationId: getBenchmarkAvailability
+      tags: [Benchmarks]
+      summary: Benchmark metadata. Not a score.
+      responses:
+        "200":
+          description: Not-run state until a real result file exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkIndex"
+              example:
+                status: not_run
+                results_present: false
+                git_revision: null
+                strategies:
+                  - first_come_first_served
+                  - proportional
+                  - optimisation
+                generated_at: null
+                note: No benchmark has been executed. This response is not a result.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/benchmarks/results:
+    get:
+      operationId: getBenchmarkResults
+      tags: [Benchmarks]
+      summary: Stored benchmark results, or an explicit not-run body.
+      responses:
+        "200":
+          description: results is null until a real run is stored. No sample scores.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkResults"
+              example:
+                status: not_run
+                results: null
+                note: No benchmark results are stored.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/benchmarks/comparisons:
+    get:
+      operationId: getBenchmarkComparisons
+      tags: [Benchmarks]
+      summary: Stored strategy comparisons, or an explicit not-run body.
+      responses:
+        "200":
+          description: comparisons is null until a real run is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkComparisons"
+              example:
+                status: not_run
+                comparisons: null
+                note: No benchmark comparison has been stored.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/benchmarks/scenarios/{scenario_id}:
+    get:
+      operationId: getBenchmarkScenario
+      tags: [Benchmarks]
+      summary: One known scenario. Unknown ids are 404.
+      parameters:
+        - $ref: "#/components/parameters/ScenarioId"
+      responses:
+        "200":
+          description: Known scenario that has not been run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkScenario"
+              example:
+                scenario_id: shortage-01
+                status: not_run
+                metrics: null
+                note: This scenario has not been run.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      tags: [Audit]
+      summary: Filterable audit history.
+      parameters:
+        - $ref: "#/components/parameters/EventType"
+        - $ref: "#/components/parameters/AllocationRunIdQuery"
+        - $ref: "#/components/parameters/OccurredFrom"
+        - $ref: "#/components/parameters/OccurredTo"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Audit page. The sample event shows the shape only and is not a stored approval. Payloads omit raw SMS and phone numbers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+              example:
+                data:
+                  - id: "99999999-9999-4999-8999-999999999999"
+                    disaster_event_id: "11111111-1111-4111-8111-111111111111"
+                    event_type: allocation_approved
+                    allocation_run_id: "44444444-4444-4444-8444-444444444444"
+                    entity_type: allocation_run
+                    entity_id: "44444444-4444-4444-8444-444444444444"
+                    summary: Official approved allocation run 44444444-4444-4444-8444-444444444444. Approval does not record delivery.
+                    actor_label: District official
+                    payload:
+                      solver_status: optimal
+                      approval_means_delivery: false
+                    created_at: "2026-12-12T06:40:00Z"
+                page:
+                  limit: 50
+                  offset: 0
+                  total: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+components:
+  securitySchemes:
+    operatorBearer:
+      type: http
+      scheme: bearer
+      description: Operator token from OPERATOR_API_TOKEN. Do not commit a real token.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    ActivityLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 20
+    VillageId:
+      name: village_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    VillageIdQuery:
+      name: village_id
+      in: query
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    CandidateId:
+      name: candidate_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    WarehouseId:
+      name: warehouse_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    BaselineRunId:
+      name: baseline_run_id
+      in: query
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    RevisedRunId:
+      name: revised_run_id
+      in: query
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    ScenarioId:
+      name: scenario_id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ScenarioId"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    ContactStatus:
+      name: contact_status
+      in: query
+      schema:
+        $ref: "#/components/schemas/ContactStatus"
+    District:
+      name: district
+      in: query
+      schema:
+        type: string
+    NameQuery:
+      name: q
+      in: query
+      schema:
+        type: string
+    MessageSource:
+      name: source
+      in: query
+      schema:
+        $ref: "#/components/schemas/MessageSource"
+    ReportStatus:
+      name: status
+      in: query
+      schema:
+        $ref: "#/components/schemas/ReportStatus"
+    DuplicateStatus:
+      name: status
+      in: query
+      schema:
+        $ref: "#/components/schemas/DuplicateStatus"
+    ApprovalStatus:
+      name: approval_status
+      in: query
+      schema:
+        $ref: "#/components/schemas/ApprovalStatus"
+    RunKind:
+      name: kind
+      in: query
+      schema:
+        $ref: "#/components/schemas/RunKind"
+    DisruptionKind:
+      name: kind
+      in: query
+      schema:
+        $ref: "#/components/schemas/DisruptionKind"
+    DisruptionMode:
+      name: mode
+      in: query
+      schema:
+        $ref: "#/components/schemas/DisruptionMode"
+    EventType:
+      name: event_type
+      in: query
+      schema:
+        $ref: "#/components/schemas/AuditEventType"
+    AllocationRunIdQuery:
+      name: allocation_run_id
+      in: query
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    OccurredFrom:
+      name: occurred_from
+      in: query
+      schema:
+        type: string
+        format: date-time
+    OccurredTo:
+      name: occurred_to
+      in: query
+      schema:
+        type: string
+        format: date-time
+  responses:
+    Unauthorized:
+      description: Missing or invalid operator bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: unauthorized
+              message: Operator token is missing or invalid.
+              details: []
+    NotFound:
+      description: Unknown id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: not_found
+              message: Resource was not found.
+              details: []
+    ValidationError:
+      description: Request failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: validation_error
+              message: inventory_kits must be greater than or equal to 0.
+              details:
+                - field: inventory_kits
+                  issue: must be greater than or equal to 0
+    Conflict:
+      description: State conflict, missing active event, or idempotency mismatch.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: conflict
+              message: This record can no longer be changed.
+              details: []
+    IntegrationUnavailable:
+      description: A required dependency failed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: integration_unavailable
+              message: The database is unavailable.
+              details: []
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    NullableUuid:
+      oneOf:
+        - $ref: "#/components/schemas/Uuid"
+        - type: "null"
+    DateTime:
+      type: string
+      format: date-time
+    NullableDateTime:
+      oneOf:
+        - $ref: "#/components/schemas/DateTime"
+        - type: "null"
+    NullableString:
+      oneOf:
+        - type: string
+        - type: "null"
+    NonNegativeInt:
+      type: integer
+      minimum: 0
+    Ratio:
+      type: number
+      minimum: 0
+      maximum: 1
+    NullableRatio:
+      oneOf:
+        - $ref: "#/components/schemas/Ratio"
+        - type: "null"
+    PageMeta:
+      type: object
+      additionalProperties: false
+      required: [limit, offset, total]
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+        offset:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [field, issue]
+      properties:
+        field:
+          type: string
+        issue:
+          type: string
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required: [code, message, details]
+      properties:
+        code:
+          type: string
+          enum: [validation_error, not_found, conflict, no_active_event, idempotency_conflict, unauthorized, integration_unavailable, provider_not_configured]
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          const: ok
+    Ready:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          const: ready
+        checks:
+          $ref: "#/components/schemas/ReadyChecks"
+    NotReady:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          const: not_ready
+        checks:
+          $ref: "#/components/schemas/ReadyChecks"
+    ReadyChecks:
+      type: object
+      additionalProperties: false
+      required: [database]
+      properties:
+        database:
+          type: string
+          enum: [ok, unavailable]
+    DataOrigin:
+      type: string
+      enum: [demonstration, operational]
+    PublicDataOrigin:
+      type: string
+      enum: [demonstration, operational, none]
+    ContactStatus:
+      type: string
+      enum: [verification_required, report_received, verified]
+    MessageSource:
+      type: string
+      enum: [simulator, twilio, exotel]
+    MessageDataOrigin:
+      type: string
+      enum: [simulator, provider]
+    LanguageHint:
+      type: string
+      enum: [odia, hindi, english, mixed, unknown]
+    ReportStatus:
+      type: string
+      enum: [pending, extracted, extraction_failed, needs_review, verified, rejected]
+    Confidence:
+      type: string
+      enum: [low, medium, high, unknown]
+    SafetyStatus:
+      type: string
+      enum: [safe, unsafe, unknown]
+    Urgency:
+      type: string
+      enum: [low, medium, high, critical, unknown]
+    NeedCategory:
+      type: string
+      enum: [relief_kit, rescue, medical, other]
+    NonKitCategory:
+      type: string
+      enum: [rescue, medical, other]
+    DuplicateStatus:
+      type: string
+      enum: [suggested, confirmed_same, rejected_distinct]
+    RoadNodeKind:
+      type: string
+      enum: [village, warehouse, junction]
+    EdgeStatus:
+      type: string
+      enum: [open, closed]
+    SolverStatus:
+      type: string
+      enum: [optimal, feasible, infeasible, timeout, error]
+    ApprovalStatus:
+      type: string
+      enum: [proposed, approved, rejected]
+    RunKind:
+      type: string
+      enum: [original, revision]
+    RunTrigger:
+      type: string
+      enum: [manual, road_simulation, inventory_simulation, operational_change]
+    RunMode:
+      type: string
+      enum: [operational, simulation]
+    DisruptionKind:
+      type: string
+      enum: [road_closure, road_reopen, inventory_reduction]
+    DisruptionMode:
+      type: string
+      enum: [operational, simulation]
+    DisruptionStatus:
+      type: string
+      enum: [hypothetical, applied, superseded]
+    IntegrationState:
+      type: string
+      enum: [available, unavailable, not_configured]
+    BenchmarkStatus:
+      type: string
+      enum: [not_run, available, failed]
+    ScenarioId:
+      type: string
+      enum: [balanced-01, shortage-01, closure-01, extraction-01, duplicates-01]
+    AuditEventType:
+      type: string
+      enum: [message_accepted, message_replayed, extraction_completed, extraction_failed, report_verified, report_rejected, duplicate_confirmed, duplicate_rejected, inventory_updated, fleet_updated, road_closed, road_reopened, inventory_simulated, allocation_created, allocation_approved, allocation_rejected, allocation_revised]
+    StrategyId:
+      type: string
+      enum: [first_come_first_served, proportional, optimisation]
+    ActorLabel:
+      type: string
+      minLength: 1
+      maxLength: 80
+    PublicDisaster:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, data_origin]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        status:
+          type: string
+          enum: [setup, active, closed]
+        data_origin:
+          $ref: "#/components/schemas/DataOrigin"
+    PublicAllocationRef:
+      type: object
+      additionalProperties: false
+      required: [id, solver_status, approval_status, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        solver_status:
+          $ref: "#/components/schemas/SolverStatus"
+        approval_status:
+          $ref: "#/components/schemas/ApprovalStatus"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+    PublicOverview:
+      type: object
+      additionalProperties: false
+      required: [data_origin, disaster_event, village_count, verification_required_count, verified_kit_demand, latest_allocation]
+      properties:
+        data_origin:
+          $ref: "#/components/schemas/PublicDataOrigin"
+        disaster_event:
+          oneOf:
+            - $ref: "#/components/schemas/PublicDisaster"
+            - type: "null"
+        village_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verification_required_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        latest_allocation:
+          oneOf:
+            - $ref: "#/components/schemas/PublicAllocationRef"
+            - type: "null"
+    DisasterEvent:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, data_origin, summary, started_at, ended_at, created_at, updated_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        status:
+          type: string
+          enum: [setup, active, closed]
+        data_origin:
+          $ref: "#/components/schemas/DataOrigin"
+        summary:
+          type: string
+        started_at:
+          $ref: "#/components/schemas/DateTime"
+        ended_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+        updated_at:
+          $ref: "#/components/schemas/DateTime"
+    DisasterEventEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/DisasterEvent"
+            - type: "null"
+    DashboardSummary:
+      type: object
+      additionalProperties: false
+      required: [generated_at, disaster_event, messages_received, reports_needs_review, duplicate_candidates_open, verification_required_count, verified_kit_demand, available_kits, available_vehicles, latest_allocation_run_id]
+      properties:
+        generated_at:
+          $ref: "#/components/schemas/DateTime"
+        disaster_event:
+          oneOf:
+            - $ref: "#/components/schemas/DisasterEvent"
+            - type: "null"
+        messages_received:
+          $ref: "#/components/schemas/NonNegativeInt"
+        reports_needs_review:
+          $ref: "#/components/schemas/NonNegativeInt"
+        duplicate_candidates_open:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verification_required_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        available_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        available_vehicles:
+          $ref: "#/components/schemas/NonNegativeInt"
+        latest_allocation_run_id:
+          $ref: "#/components/schemas/NullableUuid"
+    ContactStatusCounts:
+      type: object
+      additionalProperties: false
+      required: [verification_required, report_received, verified]
+      properties:
+        verification_required:
+          $ref: "#/components/schemas/NonNegativeInt"
+        report_received:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified:
+          $ref: "#/components/schemas/NonNegativeInt"
+    VillageStatistics:
+      type: object
+      additionalProperties: false
+      required: [village_count, by_contact_status, verified_need_village_count, verified_no_need_village_count]
+      properties:
+        village_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        by_contact_status:
+          $ref: "#/components/schemas/ContactStatusCounts"
+        verified_need_village_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_no_need_village_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+    DashboardResources:
+      type: object
+      additionalProperties: false
+      required: [warehouse_count, inventory_kits, vehicle_count, vehicle_capacity_kits_total]
+      properties:
+        warehouse_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_capacity_kits_total:
+          $ref: "#/components/schemas/NonNegativeInt"
+    Integration:
+      type: object
+      additionalProperties: false
+      required: [name, state, detail]
+      properties:
+        name:
+          type: string
+          enum: [sms_simulator, twilio, exotel, featherless, database, solver]
+        state:
+          $ref: "#/components/schemas/IntegrationState"
+        detail:
+          type: string
+    IntegrationList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Integration"
+    VillageSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, district, block, latitude, longitude, contact_status, reported_kit_demand, verified_kit_demand, open_need_categories, last_message_at, reachable]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        district:
+          type: string
+        block:
+          $ref: "#/components/schemas/NullableString"
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        contact_status:
+          $ref: "#/components/schemas/ContactStatus"
+        reported_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        open_need_categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/NonKitCategory"
+        last_message_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        reachable:
+          type: boolean
+    VillageDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, district, block, latitude, longitude, contact_status, reported_kit_demand, verified_kit_demand, open_need_categories, last_message_at, reachable, population, road_node_id, active_incident_count]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        district:
+          type: string
+        block:
+          $ref: "#/components/schemas/NullableString"
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        contact_status:
+          $ref: "#/components/schemas/ContactStatus"
+        reported_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_demand:
+          $ref: "#/components/schemas/NonNegativeInt"
+        open_need_categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/NonKitCategory"
+        last_message_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        reachable:
+          type: boolean
+        population:
+          oneOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        road_node_id:
+          $ref: "#/components/schemas/Uuid"
+        active_incident_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+    VillagePage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/VillageSummary"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    Need:
+      type: object
+      additionalProperties: false
+      required: [category, quantity, urgency, confidence, evidence, becomes_kit_demand]
+      properties:
+        category:
+          $ref: "#/components/schemas/NeedCategory"
+        quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        evidence:
+          type: string
+        becomes_kit_demand:
+          type: boolean
+    ExtractedReport:
+      type: object
+      additionalProperties: false
+      required: [id, incoming_message_id, disaster_event_id, village_id, incident_id, status, confidence, safety_status, urgency, reported_kit_quantity, verified_kit_quantity, needs, evidence_summary, extraction_error, reviewed_at, reviewer_label, created_at, updated_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        incoming_message_id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        village_id:
+          $ref: "#/components/schemas/NullableUuid"
+        incident_id:
+          $ref: "#/components/schemas/NullableUuid"
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        safety_status:
+          $ref: "#/components/schemas/SafetyStatus"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        reported_kit_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_quantity:
+          oneOf:
+            - $ref: "#/components/schemas/NonNegativeInt"
+            - type: "null"
+        needs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Need"
+        evidence_summary:
+          type: string
+        extraction_error:
+          $ref: "#/components/schemas/NullableString"
+        reviewed_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        reviewer_label:
+          $ref: "#/components/schemas/NullableString"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+        updated_at:
+          $ref: "#/components/schemas/DateTime"
+    ExtractedReportPage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtractedReport"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    IncomingMessage:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, source, data_origin, received_at, raw_text, language_hint, provider_message_ref, ingestion_status, extracted_report_id, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        source:
+          $ref: "#/components/schemas/MessageSource"
+        data_origin:
+          $ref: "#/components/schemas/MessageDataOrigin"
+        received_at:
+          $ref: "#/components/schemas/DateTime"
+        raw_text:
+          type: string
+        language_hint:
+          $ref: "#/components/schemas/LanguageHint"
+        provider_message_ref:
+          $ref: "#/components/schemas/NullableString"
+        ingestion_status:
+          const: accepted
+        extracted_report_id:
+          $ref: "#/components/schemas/Uuid"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+    MessagePage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncomingMessage"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    SimulationRequest:
+      type: object
+      additionalProperties: false
+      required: [disaster_event_id, raw_text]
+      properties:
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        raw_text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        language_hint:
+          $ref: "#/components/schemas/LanguageHint"
+        received_at:
+          $ref: "#/components/schemas/DateTime"
+    SimulationResponse:
+      type: object
+      additionalProperties: false
+      required: [idempotent_replay, data_origin, message, extracted_report]
+      properties:
+        idempotent_replay:
+          type: boolean
+        data_origin:
+          const: simulator
+        message:
+          $ref: "#/components/schemas/IncomingMessage"
+        extracted_report:
+          $ref: "#/components/schemas/ExtractedReport"
+    TwilioInboundForm:
+      type: object
+      additionalProperties: false
+      required: [MessageSid, Body]
+      properties:
+        MessageSid:
+          type: string
+          minLength: 1
+        Body:
+          type: string
+          minLength: 1
+        From:
+          type: string
+          description: Discarded. Not stored, logged, or returned.
+        To:
+          type: string
+          description: Discarded. Not stored or logged.
+        AccountSid:
+          type: string
+          description: Discarded. Not stored or logged.
+    OtherNeedInput:
+      type: object
+      additionalProperties: false
+      required: [category, quantity, urgency]
+      properties:
+        category:
+          $ref: "#/components/schemas/NonKitCategory"
+        quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+    ReviewRequest:
+      type: object
+      description: verify requires village_id, safety_status, urgency, and verified_kit_quantity. reject does not create a demand record.
+      additionalProperties: false
+      required: [decision, reviewer_label]
+      properties:
+        decision:
+          type: string
+          enum: [verify, reject]
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        safety_status:
+          $ref: "#/components/schemas/SafetyStatus"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        verified_kit_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        other_needs:
+          type: array
+          items:
+            $ref: "#/components/schemas/OtherNeedInput"
+        reviewer_label:
+          $ref: "#/components/schemas/ActorLabel"
+    DemandRecord:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, village_id, incident_id, extracted_report_id, commodity, reported_quantity, verified_quantity, urgency, verification_status, created_at, updated_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        incident_id:
+          $ref: "#/components/schemas/Uuid"
+        extracted_report_id:
+          $ref: "#/components/schemas/Uuid"
+        commodity:
+          const: relief_kit
+        reported_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        verification_status:
+          const: verified
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+        updated_at:
+          $ref: "#/components/schemas/DateTime"
+    ReviewResponse:
+      type: object
+      additionalProperties: false
+      required: [extracted_report, demand_record]
+      properties:
+        extracted_report:
+          $ref: "#/components/schemas/ExtractedReport"
+        demand_record:
+          oneOf:
+            - $ref: "#/components/schemas/DemandRecord"
+            - type: "null"
+    OtherNeedSummary:
+      type: object
+      additionalProperties: false
+      required: [category, reported_quantity, verified_quantity]
+      properties:
+        category:
+          $ref: "#/components/schemas/NonKitCategory"
+        reported_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+    VillageDemand:
+      type: object
+      additionalProperties: false
+      required: [village_id, reported_kit_quantity, verified_kit_quantity, other_needs, demand_records]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        reported_kit_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        verified_kit_quantity:
+          $ref: "#/components/schemas/NonNegativeInt"
+        other_needs:
+          type: array
+          items:
+            $ref: "#/components/schemas/OtherNeedSummary"
+        demand_records:
+          type: array
+          items:
+            $ref: "#/components/schemas/DemandRecord"
+    VerificationQueue:
+      type: object
+      additionalProperties: false
+      required: [demand_implied, data, page]
+      properties:
+        demand_implied:
+          const: false
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/VillageSummary"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    RoadNode:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, latitude, longitude, village_id, warehouse_id]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        kind:
+          $ref: "#/components/schemas/RoadNodeKind"
+        name:
+          type: string
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        village_id:
+          $ref: "#/components/schemas/NullableUuid"
+        warehouse_id:
+          $ref: "#/components/schemas/NullableUuid"
+    RoadEdge:
+      type: object
+      additionalProperties: false
+      required: [id, from_node_id, to_node_id, distance_km, travel_time_min, status, bidirectional]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        from_node_id:
+          $ref: "#/components/schemas/Uuid"
+        to_node_id:
+          $ref: "#/components/schemas/Uuid"
+        distance_km:
+          type: number
+          exclusiveMinimum: 0
+        travel_time_min:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/EdgeStatus"
+        bidirectional:
+          type: boolean
+    RoadNetwork:
+      type: object
+      additionalProperties: false
+      required: [nodes, edges]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoadNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoadEdge"
+    DuplicateCandidate:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, report_a_id, report_b_id, status, score, reason, created_at, decided_at, reviewer_label]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        report_a_id:
+          $ref: "#/components/schemas/Uuid"
+        report_b_id:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/DuplicateStatus"
+        score:
+          $ref: "#/components/schemas/Ratio"
+        reason:
+          type: string
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+        decided_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        reviewer_label:
+          $ref: "#/components/schemas/NullableString"
+    DuplicatePage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DuplicateCandidate"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    DuplicateDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reviewer_label]
+      properties:
+        decision:
+          type: string
+          enum: [confirm_same, reject_distinct]
+        reviewer_label:
+          $ref: "#/components/schemas/ActorLabel"
+    Warehouse:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, name, latitude, longitude, road_node_id, inventory_kits, vehicle_count, vehicle_capacity_kits, updated_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        name:
+          type: string
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        road_node_id:
+          $ref: "#/components/schemas/Uuid"
+        inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_capacity_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        updated_at:
+          $ref: "#/components/schemas/DateTime"
+    WarehousePage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Warehouse"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    InventoryPatch:
+      type: object
+      additionalProperties: false
+      required: [inventory_kits, actor_label]
+      properties:
+        inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+    FleetPatch:
+      type: object
+      additionalProperties: false
+      required: [vehicle_count, vehicle_capacity_kits, actor_label]
+      properties:
+        vehicle_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_capacity_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+    VerifiedDemandVillage:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, verified_kits, urgency, reachable]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        verified_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        reachable:
+          type: boolean
+    VerifiedDemand:
+      type: object
+      additionalProperties: false
+      required: [commodity, total_verified_kits, by_village]
+      properties:
+        commodity:
+          const: relief_kit
+        total_verified_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        by_village:
+          type: array
+          items:
+            $ref: "#/components/schemas/VerifiedDemandVillage"
+    UrgencyWeights:
+      type: object
+      additionalProperties: false
+      required: [low, medium, high, critical, unknown]
+      properties:
+        low:
+          type: integer
+          minimum: 1
+          maximum: 20
+        medium:
+          type: integer
+          minimum: 1
+          maximum: 20
+        high:
+          type: integer
+          minimum: 1
+          maximum: 20
+        critical:
+          type: integer
+          minimum: 1
+          maximum: 20
+        unknown:
+          type: integer
+          minimum: 1
+          maximum: 20
+    FairnessBounds:
+      type: object
+      additionalProperties: false
+      required: [minimum, maximum, default, step]
+      properties:
+        minimum:
+          const: 0
+        maximum:
+          const: 1
+        default:
+          const: 0.5
+        step:
+          const: 0.05
+    UrgencyWeightBounds:
+      type: object
+      additionalProperties: false
+      required: [minimum, maximum, order]
+      properties:
+        minimum:
+          const: 1
+        maximum:
+          const: 20
+        order:
+          type: string
+    AllocationParameterInfo:
+      type: object
+      additionalProperties: false
+      required: [fairness_target_ratio, urgency_weights, urgency_weight_bounds, solver_time_limit_seconds, commodity, fleet_model, max_villages, max_warehouses]
+      properties:
+        fairness_target_ratio:
+          $ref: "#/components/schemas/FairnessBounds"
+        urgency_weights:
+          $ref: "#/components/schemas/UrgencyWeights"
+        urgency_weight_bounds:
+          $ref: "#/components/schemas/UrgencyWeightBounds"
+        solver_time_limit_seconds:
+          const: 5
+        commodity:
+          const: relief_kit
+        fleet_model:
+          const: one_direct_trip_per_vehicle
+        max_villages:
+          const: 30
+        max_warehouses:
+          const: 6
+    ParametersUsed:
+      type: object
+      additionalProperties: false
+      required: [fairness_target_ratio, urgency_weights, solver_time_limit_seconds]
+      properties:
+        fairness_target_ratio:
+          type: number
+          minimum: 0
+          maximum: 1
+        urgency_weights:
+          $ref: "#/components/schemas/UrgencyWeights"
+        solver_time_limit_seconds:
+          const: 5
+    SnapshotVillage:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, road_node_id, verified_kits, urgency]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        road_node_id:
+          $ref: "#/components/schemas/Uuid"
+        verified_kits:
+          type: integer
+          minimum: 1
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+    SnapshotWarehouse:
+      type: object
+      additionalProperties: false
+      required: [warehouse_id, warehouse_name, road_node_id, inventory_kits, vehicle_count, vehicle_capacity_kits]
+      properties:
+        warehouse_id:
+          $ref: "#/components/schemas/Uuid"
+        warehouse_name:
+          type: string
+        road_node_id:
+          $ref: "#/components/schemas/Uuid"
+        inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicle_capacity_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+    SnapshotEdge:
+      type: object
+      additionalProperties: false
+      required: [edge_id, from_node_id, to_node_id, status, travel_time_min, distance_km, bidirectional]
+      properties:
+        edge_id:
+          $ref: "#/components/schemas/Uuid"
+        from_node_id:
+          $ref: "#/components/schemas/Uuid"
+        to_node_id:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/EdgeStatus"
+        travel_time_min:
+          type: integer
+          minimum: 1
+        distance_km:
+          type: number
+          exclusiveMinimum: 0
+        bidirectional:
+          type: boolean
+    InputSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, data_origin, villages, warehouses, edges, disruption_ids, parameters]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        data_origin:
+          $ref: "#/components/schemas/DataOrigin"
+        villages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotVillage"
+        warehouses:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotWarehouse"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotEdge"
+        disruption_ids:
+          type: array
+          items:
+            $ref: "#/components/schemas/Uuid"
+        parameters:
+          $ref: "#/components/schemas/ParametersUsed"
+    VillageCoverage:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, verified_demand_kits, allocated_kits, unmet_kits, coverage_ratio, urgency, reachable, fairness_target_kits, fairness_shortfall_kits]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        verified_demand_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        unmet_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        urgency:
+          $ref: "#/components/schemas/Urgency"
+        reachable:
+          type: boolean
+        fairness_target_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        fairness_shortfall_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+    FairnessShortfall:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, target_kits, allocated_kits, shortfall_kits]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        target_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        shortfall_kits:
+          type: integer
+          minimum: 1
+    WarehouseAllocation:
+      type: object
+      additionalProperties: false
+      required: [warehouse_id, warehouse_name, kits_shipped, inventory_kits, vehicles_used, vehicles_available]
+      properties:
+        warehouse_id:
+          $ref: "#/components/schemas/Uuid"
+        warehouse_name:
+          type: string
+        kits_shipped:
+          $ref: "#/components/schemas/NonNegativeInt"
+        inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicles_used:
+          $ref: "#/components/schemas/NonNegativeInt"
+        vehicles_available:
+          $ref: "#/components/schemas/NonNegativeInt"
+    VehicleTrip:
+      type: object
+      additionalProperties: false
+      required: [warehouse_id, village_id, trips, kits, travel_time_min, distance_km]
+      properties:
+        warehouse_id:
+          $ref: "#/components/schemas/Uuid"
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        trips:
+          type: integer
+          minimum: 1
+        kits:
+          type: integer
+          minimum: 1
+        travel_time_min:
+          type: integer
+          minimum: 1
+        distance_km:
+          type: number
+          exclusiveMinimum: 0
+    UnreachableVillage:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, verified_demand_kits, reason]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        verified_demand_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        reason:
+          const: no_open_path
+    ConstraintViolation:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    AllocationRun:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, parent_run_id, kind, trigger, mode, solver_status, approval_status, approval_means_delivery, commodity, input_snapshot_version, input_snapshot, parameters, total_verified_demand_kits, total_available_inventory_kits, total_allocated_kits, unmet_demand_kits, total_demand_coverage_ratio, village_coverage, critical_village_coverage_ratio, worst_served_village_coverage_ratio, fairness_shortfalls, warehouse_allocations, vehicle_trips, estimated_travel_time_min, unreachable_villages, constraint_violations, solver_runtime_ms, objective_value, explanation, live_inputs_changed, approved_at, rejected_at, actor_label, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        parent_run_id:
+          $ref: "#/components/schemas/NullableUuid"
+        kind:
+          $ref: "#/components/schemas/RunKind"
+        trigger:
+          $ref: "#/components/schemas/RunTrigger"
+        mode:
+          $ref: "#/components/schemas/RunMode"
+        solver_status:
+          $ref: "#/components/schemas/SolverStatus"
+        approval_status:
+          $ref: "#/components/schemas/ApprovalStatus"
+        approval_means_delivery:
+          const: false
+        commodity:
+          const: relief_kit
+        input_snapshot_version:
+          type: integer
+          minimum: 1
+        input_snapshot:
+          $ref: "#/components/schemas/InputSnapshot"
+        parameters:
+          $ref: "#/components/schemas/ParametersUsed"
+        total_verified_demand_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        total_available_inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        total_allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        unmet_demand_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        total_demand_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        village_coverage:
+          type: array
+          items:
+            $ref: "#/components/schemas/VillageCoverage"
+        critical_village_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        worst_served_village_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        fairness_shortfalls:
+          type: array
+          items:
+            $ref: "#/components/schemas/FairnessShortfall"
+        warehouse_allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseAllocation"
+        vehicle_trips:
+          type: array
+          items:
+            $ref: "#/components/schemas/VehicleTrip"
+        estimated_travel_time_min:
+          $ref: "#/components/schemas/NonNegativeInt"
+        unreachable_villages:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnreachableVillage"
+        constraint_violations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConstraintViolation"
+        solver_runtime_ms:
+          $ref: "#/components/schemas/NonNegativeInt"
+        objective_value:
+          oneOf:
+            - type: integer
+            - type: "null"
+        explanation:
+          type: string
+        live_inputs_changed:
+          type: boolean
+        approved_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        rejected_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        actor_label:
+          $ref: "#/components/schemas/NullableString"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+    AllocationRunPage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AllocationRun"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    CreateAllocationRequest:
+      type: object
+      additionalProperties: false
+      required: [disaster_event_id, actor_label]
+      properties:
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        fairness_target_ratio:
+          type: number
+          minimum: 0
+          maximum: 1
+        urgency_weights:
+          $ref: "#/components/schemas/UrgencyWeights"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+    ApprovalRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, actor_label]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+    RevisionRequest:
+      type: object
+      additionalProperties: false
+      required: [disruption_ids, actor_label]
+      properties:
+        disruption_ids:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Uuid"
+        fairness_target_ratio:
+          type: number
+          minimum: 0
+          maximum: 1
+        urgency_weights:
+          $ref: "#/components/schemas/UrgencyWeights"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+    ComparisonSide:
+      type: object
+      additionalProperties: false
+      required: [solver_status, approval_status, total_allocated_kits, unmet_demand_kits, critical_village_coverage_ratio, worst_served_village_coverage_ratio, estimated_travel_time_min, fairness_shortfall_kits_total]
+      properties:
+        solver_status:
+          $ref: "#/components/schemas/SolverStatus"
+        approval_status:
+          $ref: "#/components/schemas/ApprovalStatus"
+        total_allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        unmet_demand_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        critical_village_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        worst_served_village_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        estimated_travel_time_min:
+          $ref: "#/components/schemas/NonNegativeInt"
+        fairness_shortfall_kits_total:
+          $ref: "#/components/schemas/NonNegativeInt"
+    ComparisonDeltas:
+      type: object
+      additionalProperties: false
+      required: [total_allocated_kits, unmet_demand_kits, estimated_travel_time_min]
+      properties:
+        total_allocated_kits:
+          type: integer
+        unmet_demand_kits:
+          type: integer
+        estimated_travel_time_min:
+          type: integer
+    VillageDelta:
+      type: object
+      additionalProperties: false
+      required: [village_id, village_name, baseline_allocated_kits, revised_allocated_kits, baseline_reachable, revised_reachable]
+      properties:
+        village_id:
+          $ref: "#/components/schemas/Uuid"
+        village_name:
+          type: string
+        baseline_allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        revised_allocated_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        baseline_reachable:
+          type: boolean
+        revised_reachable:
+          type: boolean
+    AllocationComparison:
+      type: object
+      additionalProperties: false
+      required: [baseline_run_id, revised_run_id, approval_means_delivery, same_demand_snapshot, baseline, revised, deltas, village_deltas]
+      properties:
+        baseline_run_id:
+          $ref: "#/components/schemas/Uuid"
+        revised_run_id:
+          $ref: "#/components/schemas/Uuid"
+        approval_means_delivery:
+          const: false
+        same_demand_snapshot:
+          type: boolean
+        baseline:
+          $ref: "#/components/schemas/ComparisonSide"
+        revised:
+          $ref: "#/components/schemas/ComparisonSide"
+        deltas:
+          $ref: "#/components/schemas/ComparisonDeltas"
+        village_deltas:
+          type: array
+          items:
+            $ref: "#/components/schemas/VillageDelta"
+    RoadDisruptionRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, road_edge_id, actor_label]
+      properties:
+        mode:
+          $ref: "#/components/schemas/DisruptionMode"
+        road_edge_id:
+          $ref: "#/components/schemas/Uuid"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+        note:
+          type: string
+    InventorySimulationRequest:
+      type: object
+      additionalProperties: false
+      required: [warehouse_id, resulting_inventory_kits, actor_label]
+      properties:
+        warehouse_id:
+          $ref: "#/components/schemas/Uuid"
+        resulting_inventory_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+        note:
+          type: string
+    Disruption:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, kind, mode, status, road_edge_id, warehouse_id, resulting_inventory_kits, note, actor_label, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        kind:
+          $ref: "#/components/schemas/DisruptionKind"
+        mode:
+          $ref: "#/components/schemas/DisruptionMode"
+        status:
+          $ref: "#/components/schemas/DisruptionStatus"
+        road_edge_id:
+          $ref: "#/components/schemas/NullableUuid"
+        warehouse_id:
+          $ref: "#/components/schemas/NullableUuid"
+        resulting_inventory_kits:
+          oneOf:
+            - $ref: "#/components/schemas/NonNegativeInt"
+            - type: "null"
+        note:
+          $ref: "#/components/schemas/NullableString"
+        actor_label:
+          $ref: "#/components/schemas/ActorLabel"
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+    DisruptionPage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Disruption"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+    BenchmarkIndex:
+      type: object
+      additionalProperties: false
+      required: [status, results_present, git_revision, strategies, generated_at, note]
+      properties:
+        status:
+          $ref: "#/components/schemas/BenchmarkStatus"
+        results_present:
+          type: boolean
+        git_revision:
+          $ref: "#/components/schemas/NullableString"
+        strategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/StrategyId"
+        generated_at:
+          $ref: "#/components/schemas/NullableDateTime"
+        note:
+          type: string
+    FieldAccuracy:
+      type: object
+      additionalProperties: false
+      required: [village, safety, kit_quantity, need_category, urgency]
+      properties:
+        village:
+          $ref: "#/components/schemas/NullableRatio"
+        safety:
+          $ref: "#/components/schemas/NullableRatio"
+        kit_quantity:
+          $ref: "#/components/schemas/NullableRatio"
+        need_category:
+          $ref: "#/components/schemas/NullableRatio"
+        urgency:
+          $ref: "#/components/schemas/NullableRatio"
+    AllocationBenchmarkRecord:
+      type: object
+      additionalProperties: false
+      required: [record_type, scenario_id, seed, strategy, data_origin, git_revision, solver_status, critical_demand_coverage_ratio, total_demand_coverage_ratio, worst_served_village_coverage_ratio, fairness_shortfall_kits, estimated_travel_time_min, constraint_violation_count, replanning_runtime_ms]
+      properties:
+        record_type:
+          const: allocation
+        scenario_id:
+          type: string
+          enum: [balanced-01, shortage-01, closure-01]
+        seed:
+          type: integer
+        strategy:
+          $ref: "#/components/schemas/StrategyId"
+        data_origin:
+          const: synthetic
+        git_revision:
+          type: string
+        solver_status:
+          $ref: "#/components/schemas/SolverStatus"
+        critical_demand_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        total_demand_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        worst_served_village_coverage_ratio:
+          $ref: "#/components/schemas/NullableRatio"
+        fairness_shortfall_kits:
+          $ref: "#/components/schemas/NonNegativeInt"
+        estimated_travel_time_min:
+          $ref: "#/components/schemas/NonNegativeInt"
+        constraint_violation_count:
+          $ref: "#/components/schemas/NonNegativeInt"
+        replanning_runtime_ms:
+          oneOf:
+            - $ref: "#/components/schemas/NonNegativeInt"
+            - type: "null"
+    ExtractionBenchmarkRecord:
+      type: object
+      additionalProperties: false
+      required: [record_type, scenario_id, seed, data_origin, git_revision, field_accuracy]
+      properties:
+        record_type:
+          const: extraction
+        scenario_id:
+          const: extraction-01
+        seed:
+          type: integer
+        data_origin:
+          const: synthetic
+        git_revision:
+          type: string
+        field_accuracy:
+          $ref: "#/components/schemas/FieldAccuracy"
+    DuplicateBenchmarkRecord:
+      type: object
+      additionalProperties: false
+      required: [record_type, scenario_id, seed, data_origin, git_revision, precision, recall, f1]
+      properties:
+        record_type:
+          const: duplicates
+        scenario_id:
+          const: duplicates-01
+        seed:
+          type: integer
+        data_origin:
+          const: synthetic
+        git_revision:
+          type: string
+        precision:
+          $ref: "#/components/schemas/NullableRatio"
+        recall:
+          $ref: "#/components/schemas/NullableRatio"
+        f1:
+          $ref: "#/components/schemas/NullableRatio"
+    BenchmarkRecord:
+      oneOf:
+        - $ref: "#/components/schemas/AllocationBenchmarkRecord"
+        - $ref: "#/components/schemas/ExtractionBenchmarkRecord"
+        - $ref: "#/components/schemas/DuplicateBenchmarkRecord"
+    BenchmarkResults:
+      type: object
+      additionalProperties: false
+      required: [status, results, note]
+      properties:
+        status:
+          $ref: "#/components/schemas/BenchmarkStatus"
+        results:
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/BenchmarkRecord"
+            - type: "null"
+        note:
+          type: string
+    BenchmarkComparisons:
+      type: object
+      additionalProperties: false
+      required: [status, comparisons, note]
+      properties:
+        status:
+          $ref: "#/components/schemas/BenchmarkStatus"
+        comparisons:
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/AllocationBenchmarkRecord"
+            - type: "null"
+        note:
+          type: string
+    BenchmarkScenario:
+      type: object
+      additionalProperties: false
+      required: [scenario_id, status, metrics, note]
+      properties:
+        scenario_id:
+          $ref: "#/components/schemas/ScenarioId"
+        status:
+          $ref: "#/components/schemas/BenchmarkStatus"
+        metrics:
+          oneOf:
+            - $ref: "#/components/schemas/BenchmarkRecord"
+            - type: "null"
+        note:
+          type: string
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, disaster_event_id, event_type, allocation_run_id, entity_type, entity_id, summary, actor_label, payload, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        disaster_event_id:
+          $ref: "#/components/schemas/Uuid"
+        event_type:
+          $ref: "#/components/schemas/AuditEventType"
+        allocation_run_id:
+          $ref: "#/components/schemas/NullableUuid"
+        entity_type:
+          type: string
+        entity_id:
+          $ref: "#/components/schemas/Uuid"
+        summary:
+          type: string
+        actor_label:
+          type: string
+        payload:
+          type: object
+          description: Identifiers and numbers only. Must not contain raw_text, phone numbers, or secrets.
+        created_at:
+          $ref: "#/components/schemas/DateTime"
+    AuditPage:
+      type: object
+      additionalProperties: false
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        page:
+          $ref: "#/components/schemas/PageMeta"
+  examples:
+    TextbookAllocationRun:
+      summary: Hand-worked textbook instance. Not a timed solver run and not a benchmark result.
+      value:
+        id: "44444444-4444-4444-8444-444444444444"
+        disaster_event_id: "11111111-1111-4111-8111-111111111111"
+        parent_run_id: null
+        kind: original
+        trigger: manual
+        mode: operational
+        solver_status: optimal
+        approval_status: proposed
+        approval_means_delivery: false
+        commodity: relief_kit
+        input_snapshot_version: 1
+        input_snapshot:
+          version: 1
+          data_origin: demonstration
+          villages:
+            - village_id: "22222222-2222-4222-8222-222222222221"
+              village_name: Ratna
+              road_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
+              verified_kits: 8
+              urgency: critical
+            - village_id: "22222222-2222-4222-8222-222222222222"
+              village_name: Kharod
+              road_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4"
+              verified_kits: 6
+              urgency: medium
+            - village_id: "22222222-2222-4222-8222-222222222223"
+              village_name: Belpada
+              road_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5"
+              verified_kits: 4
+              urgency: low
+          warehouses:
+            - warehouse_id: "33333333-3333-4333-8333-333333333331"
+              warehouse_name: Depot W1
+              road_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+              inventory_kits: 10
+              vehicle_count: 1
+              vehicle_capacity_kits: 8
+            - warehouse_id: "33333333-3333-4333-8333-333333333332"
+              warehouse_name: Depot W2
+              road_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2"
+              inventory_kits: 6
+              vehicle_count: 1
+              vehicle_capacity_kits: 6
+          edges:
+            - edge_id: "77777777-7777-4777-8777-777777777771"
+              from_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+              to_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
+              status: open
+              travel_time_min: 20
+              distance_km: 12
+              bidirectional: true
+            - edge_id: "77777777-7777-4777-8777-777777777772"
+              from_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2"
+              to_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
+              status: open
+              travel_time_min: 50
+              distance_km: 30
+              bidirectional: true
+            - edge_id: "77777777-7777-4777-8777-777777777773"
+              from_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+              to_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4"
+              status: open
+              travel_time_min: 30
+              distance_km: 18
+              bidirectional: true
+            - edge_id: "77777777-7777-4777-8777-777777777774"
+              from_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2"
+              to_node_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4"
+              status: open
+              travel_time_min: 15
+              distance_km: 9
+              bidirectional: true
+          disruption_ids: []
+          parameters:
+            fairness_target_ratio: 0.5
+            urgency_weights:
+              low: 1
+              medium: 2
+              high: 4
+              critical: 8
+              unknown: 1
+            solver_time_limit_seconds: 5
+        parameters:
+          fairness_target_ratio: 0.5
+          urgency_weights:
+            low: 1
+            medium: 2
+            high: 4
+            critical: 8
+            unknown: 1
+          solver_time_limit_seconds: 5
+        total_verified_demand_kits: 18
+        total_available_inventory_kits: 16
+        total_allocated_kits: 14
+        unmet_demand_kits: 4
+        total_demand_coverage_ratio: 0.7778
+        village_coverage:
+          - village_id: "22222222-2222-4222-8222-222222222221"
+            village_name: Ratna
+            verified_demand_kits: 8
+            allocated_kits: 8
+            unmet_kits: 0
+            coverage_ratio: 1
+            urgency: critical
+            reachable: true
+            fairness_target_kits: 4
+            fairness_shortfall_kits: 0
+          - village_id: "22222222-2222-4222-8222-222222222222"
+            village_name: Kharod
+            verified_demand_kits: 6
+            allocated_kits: 6
+            unmet_kits: 0
+            coverage_ratio: 1
+            urgency: medium
+            reachable: true
+            fairness_target_kits: 3
+            fairness_shortfall_kits: 0
+          - village_id: "22222222-2222-4222-8222-222222222223"
+            village_name: Belpada
+            verified_demand_kits: 4
+            allocated_kits: 0
+            unmet_kits: 4
+            coverage_ratio: null
+            urgency: low
+            reachable: false
+            fairness_target_kits: 0
+            fairness_shortfall_kits: 0
+        critical_village_coverage_ratio: 1
+        worst_served_village_coverage_ratio: 1
+        fairness_shortfalls: []
+        warehouse_allocations:
+          - warehouse_id: "33333333-3333-4333-8333-333333333331"
+            warehouse_name: Depot W1
+            kits_shipped: 8
+            inventory_kits: 10
+            vehicles_used: 1
+            vehicles_available: 1
+          - warehouse_id: "33333333-3333-4333-8333-333333333332"
+            warehouse_name: Depot W2
+            kits_shipped: 6
+            inventory_kits: 6
+            vehicles_used: 1
+            vehicles_available: 1
+        vehicle_trips:
+          - warehouse_id: "33333333-3333-4333-8333-333333333331"
+            village_id: "22222222-2222-4222-8222-222222222221"
+            trips: 1
+            kits: 8
+            travel_time_min: 20
+            distance_km: 12
+          - warehouse_id: "33333333-3333-4333-8333-333333333332"
+            village_id: "22222222-2222-4222-8222-222222222222"
+            trips: 1
+            kits: 6
+            travel_time_min: 15
+            distance_km: 9
+        estimated_travel_time_min: 35
+        unreachable_villages:
+          - village_id: "22222222-2222-4222-8222-222222222223"
+            village_name: Belpada
+            verified_demand_kits: 4
+            reason: no_open_path
+        constraint_violations: []
+        solver_runtime_ms: 0
+        objective_value: 3267
+        explanation: "Illustrative textbook explanation only. This is a recommendation, not a delivery. Solver status: optimal. Allocated 14 of 18 verified relief kits. Belpada is unreachable and its 4 kits are unmet. Fairness shortfall among reachable villages: 0 kits. Objective value: 3267. solver_runtime_ms is 0 because this instance was solved by hand."
+        live_inputs_changed: false
+        approved_at: null
+        rejected_at: null
+        actor_label: Control room
+        created_at: "2026-12-12T06:30:00Z"

@@ -8,9 +8,9 @@ The platform is **human-controlled decision support**. It is not an autonomous e
 
 ## Development status
 
-**Under development. Foundation only.**
+**Under development. Specification only.**
 
-This repository currently contains the directory layout, engineering rules, and high-level documentation. The following are **not** implemented:
+The repository contains the layout, engineering rules, and an implementation-ready contract for one vertical slice. No application code is running. The following are **not** implemented:
 
 - Next.js control room or any other frontend
 - FastAPI application, routes, or schemas
@@ -40,11 +40,14 @@ Citizen SMS  →  messaging gateway  →  validation and extraction
 
 Silence from a village is an information gap that needs contact verification. It is not evidence of relief demand. Possible duplicate reports are flagged for careful review and are not silently merged. Uncertain extractions wait for a person. Resource quantities come from a solver that must honour hard constraints and must report infeasibility and fairness shortfalls explicitly. Important decisions and every allocation revision are auditable.
 
-The high-level design is in [docs/architecture.md](docs/architecture.md). These documents are reserved for later stages and are not specifications yet:
+The design and the shared contract are written. Nothing in them is deployed or executed.
 
-- [docs/api-contract.md](docs/api-contract.md)
+- [docs/architecture.md](docs/architecture.md)
+- [docs/api-contract.md](docs/api-contract.md) and [docs/openapi.yaml](docs/openapi.yaml)
 - [docs/optimization-model.md](docs/optimization-model.md)
 - [docs/benchmark-methodology.md](docs/benchmark-methodology.md)
+- [docs/frontend-handoff.md](docs/frontend-handoff.md)
+- [docs/implementation-plan.md](docs/implementation-plan.md)
 
 Persistent instructions for implementation sessions are in [AGENTS.md](AGENTS.md).
 
@@ -64,7 +67,7 @@ These are planned choices. They are not installed in this repository yet.
 | Tests and benchmarks | pytest, pandas, NumPy, seeded scenarios |
 | Hosting (later) | Vercel for the frontend. Render or Railway for the backend, subject to availability |
 
-Frontend and backend are developed in parallel against a shared API contract. That contract has not been written yet. Cursor owns backend, data, APIs, messaging, extraction, optimisation, routing, tests, benchmarks, documentation, GitHub, and deployment. Claude owns the frontend and frontend API integration. Frontend files are not changed without explicit permission.
+Frontend and backend are developed in parallel against [docs/openapi.yaml](docs/openapi.yaml). Cursor owns backend, data, APIs, messaging, extraction, optimisation, routing, tests, benchmarks, documentation, GitHub, and deployment. Claude owns the frontend and frontend API integration. Frontend files are not changed without explicit permission.
 
 ## Repository layout
 
@@ -116,4 +119,4 @@ When messaging work starts, local development and tests must keep working if Twi
 
 ## Next stage
 
-Implementation waits for an explicit next task. The shared API contract, optimisation model, and benchmark methodology are specified in their own stages, not in this foundation commit.
+The contract is specified and the application is not built. Implementation waits for an explicit next task. Benchmark results do not exist. The numbers in the allocation example are the hand-worked textbook instance, not a solver run and not a benchmark.

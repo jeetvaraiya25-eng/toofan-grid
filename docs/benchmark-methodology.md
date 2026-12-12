@@ -1,40 +1,173 @@
 # Benchmark methodology
 
-**Status: not defined. No benchmark has been run.**
+**Status: specified, not run.** `benchmark/datasets/`, `benchmark/scenarios/`, `benchmark/scripts/`, and `benchmark/results/` contain no scenarios and no outputs. The API must return `status: not_run` until a script writes a real result. This document defines inputs and metrics. It does not publish scores.
 
-`benchmark/datasets/`, `benchmark/scenarios/`, `benchmark/scripts/`, and `benchmark/results/` contain only placeholder files. There are no datasets, no scenarios, no scripts, and no results. Any number quoted as a Toofan Grid benchmark result before a real run exists would be invalid.
+Every scenario below is synthetic. None of them is a validation against a real Odisha cyclone, a real SMS corpus, or a real warehouse ledger. Demo geography used later must be labelled `demonstration`.
 
-This file records the rules the later methodology must follow. It is not that methodology. Instance sizes, metrics, baselines, hardware notes, and pass thresholds will be written when benchmarking is implemented.
+## What a result is
 
-## Rules
+A result file may be created only by executing repository code. It must include the scenario id, seed, git revision, command, and strategy. Allocation results must also include solver status, fairness shortfall, and constraint-violation count. A hand-filled JSON file, a copied example from the API contract, or the hand-worked objective `3267` from [optimization-model.md](optimization-model.md) is not a benchmark result.
 
-1. **Never fabricate a result.** Tables, charts, and README claims may include only numbers produced by executing project code and recorded with enough detail to rerun them.
-2. **Never present a simulation as a live integration.** Simulator SMS, synthetic populations, and offline map extracts stay labelled. A demo run is not a carrier delivery and not an official deployment.
-3. **Do not hardcode outputs.** Tests and scripts must not ship expected allocations, feasibility flags, or scores that were typed in to look successful. Expected values in tests must be derived from a stated fixture and checked by running the code.
-4. **Seed every stochastic scenario.** Disaster scenarios that use randomness record the seed, the generator, and the code version. A rerun with the same seed and version produces the same inputs.
-5. **Separate input from output.** Datasets and scenarios are inputs. `benchmark/results/` receives outputs of real runs only. Hand-written JSON that mimics a solver result does not belong there.
-6. **Report solver status.** Any published allocation result includes feasibility, hard-constraint violations if the run was infeasible, and fairness shortfalls. A single headline score is not sufficient.
-7. **Do not treat missing reports as demand.** A scenario may include silent villages. The benchmark must show them as verification gaps. Scoring a method for "serving" a silent village as if its need were known is not a valid Toofan Grid result.
-8. **Keep citizen data out.** Benchmarks use synthetic or properly licensed public data. Real SMS content and personal identifiers are not committed as fixtures.
-9. **External services are optional.** A benchmark of the solver or the parser must be runnable without Featherless, Twilio, Exotel, or a hosted database. If a benchmark specifically measures a live service, the report says so and does not fill gaps with invented latency or accuracy.
-10. **Failed runs stay failed.** Timeouts, infeasible models, and exceptions are recorded as outcomes. They are not deleted to improve a table.
+Failed external calls are recorded as `failed` with an error string and no accuracy fields. They are not recorded as zero accuracy.
 
-## Planned tools
+The hand-worked Ratna / Kharod / Belpada instance is a unit-test fixture for the solver. It is not one of the scenario ids below.
 
-pytest, pandas, and NumPy are the planned tools for fixtures, aggregation, and numeric checks. They are not installed yet. Google OR-Tools will be the component under test for allocation quality and feasibility. NetworkX, and OSMnx where a scenario actually uses a road extract, will be the components under test for accessibility.
+## Shared rules for allocation strategies
 
-## What a future result record needs
+Three strategies are compared on `balanced-01`, `shortage-01`, and `closure-01`:
 
-When results are added, each record should be able to state:
+| Strategy id | Role |
+| --- | --- |
+| `first_come_first_served` | Baseline |
+| `proportional` | Baseline |
+| `optimisation` | CP-SAT model in the optimisation document |
 
-- git revision of the code that produced it
-- scenario name and seed
-- command that was run
-- solver feasibility status
-- fairness shortfall
-- metric values computed by the script, not transcribed from memory
-- whether the run used the SMS simulator, a live provider, or no messaging at all
+Hard constraints are identical for all three:
+
+- Do not ship more than snapshot inventory.
+- Do not use more vehicles than the warehouse has.
+- Do not put more kits on a trip than the vehicle capacity.
+- A trip is one direct warehouse-to-village journey.
+- Do not ship across a missing or closed path.
+- Do not allocate more than verified demand.
+- Use only verified relief-kit demand. Silence does not create a row.
+
+Fairness is not a hard constraint for the baselines. After any strategy produces a candidate, the same checker computes fairness shortfall against `ρ = 0.5` and counts hard-constraint violations. A violation is reported. It is not edited out of the table.
+
+If a baseline cannot place a kit without breaking a hard constraint, it leaves the kit unallocated.
+
+### First come, first served
+
+1. Order villages by `verified_at` ascending, then by village UUID ascending.
+2. Order warehouses by UUID ascending.
+3. For each village, walk warehouses that have an open path. While the village still has unmet verified kits, and the warehouse has stock and an unused vehicle, ship `min(unmet, stock, capacity)` on one new trip.
+4. Unreachable villages receive nothing.
+
+### Proportional
+
+1. Let `D` be total verified demand on reachable villages. If `D` is 0, allocate nothing.
+2. Let `S` be `min(total stock, sum of vehicle_count * capacity over all warehouses)`.
+3. Give each reachable village an initial cap of `min(d_v, floor(d_v * S / D))`.
+4. Run the same warehouse walk as first-come-first-served, but stop that village at its cap.
+5. Distribute any leftover stock one kit at a time, in village UUID order, to reachable villages that are still below verified demand, still obeying vehicles, capacity, and open paths.
+
+The floor and the leftover pass can leave kits unallocated. That is part of the baseline, not a reason to relax a constraint.
+
+### Optimisation
+
+Solve the CP-SAT model on the same snapshot and the same 5 second limit. Record `optimal`, `feasible`, `infeasible`, `timeout`, or `error` as the solver returns it.
+
+## Metrics
+
+Ratios use the same rounding as the API: half away from zero, 4 decimal places. A ratio whose denominator is 0 is null, not 0.
+
+| Metric | Definition |
+| --- | --- |
+| Critical demand coverage | Kits allocated to critical villages / critical verified demand |
+| Total demand coverage | Kits allocated / all verified demand, including unreachable villages |
+| Worst-served village coverage | Minimum coverage among reachable villages with verified demand. Unreachable villages are excluded |
+| Fairness shortfall | Sum of per-village shortfalls against `ceil(10 * d_v / 20)` for reachable villages |
+| Estimated travel time | Sum of trip minutes |
+| Constraint violations | Count of hard-constraint breaks in the candidate |
+| Re-planning runtime | Milliseconds to build and solve the revised snapshot. Required for `closure-01`. Null for the original run |
+
+A strategy with a non-zero violation count still appears in the result. Its coverage numbers are reported and marked with that count. They are not dropped to make the chart cleaner.
+
+## Scenario inputs
+
+These are the future fixture definitions. The files are not in the repository yet. Creating them is an implementation task. Filling their output metrics now is not allowed.
+
+Seeds are integers passed to a single seeded random generator only where a scenario says a shuffle is used. The fixtures below are fully listed, so the allocation scenarios do not need a random draw. The seed is still recorded.
+
+### balanced-01
+
+Seed `1101`. Fairness ratio 0.5. All listed pairs are open.
+
+| Warehouse | Stock | Vehicles | Capacity |
+| --- | --- | --- | --- |
+| `b1-w1` | 20 | 2 | 10 |
+| `b1-w2` | 20 | 2 | 10 |
+
+| Village | Verified kits | Urgency | `verified_at` | Paths |
+| --- | --- | --- | --- | --- |
+| `b1-v1` | 5 | high | `2026-01-01T00:00:00Z` | 10 min to each warehouse |
+| `b1-v2` | 5 | high | `2026-01-01T00:05:00Z` | 10 min to each warehouse |
+| `b1-v3` | 5 | critical | `2026-01-01T00:10:00Z` | 10 min to each warehouse |
+
+One extra monitored village, `b1-silent`, has no report. It must appear in the verification gap count and must not appear in `D`.
+
+### shortage-01
+
+Seed `1102`. Fairness ratio 0.5. All listed pairs are open at 20 minutes.
+
+| Warehouse | Stock | Vehicles | Capacity |
+| --- | --- | --- | --- |
+| `s1-w1` | 8 | 1 | 8 |
+
+| Village | Verified kits | Urgency | `verified_at` |
+| --- | --- | --- | --- |
+| `s1-v1` | 6 | critical | `2026-01-01T01:00:00Z` |
+| `s1-v2` | 6 | low | `2026-01-01T01:05:00Z` |
+| `s1-v3` | 6 | medium | `2026-01-01T01:10:00Z` |
+
+Stock cannot cover all 18 kits. The fairness target can therefore be missed. The result must show the shortfall. It must not raise stock to hide it. `s1-silent` has no report and is not demand.
+
+### closure-01
+
+Seed `1103`. Start from the `balanced-01` snapshot and solve an original plan. Then close the edge that connects `b1-v3` to the rest of the graph, keeping every other input the same, and solve a revision from that parent snapshot.
+
+Record both plans, the coverage delta, and the revision's `replanning_runtime_ms`. The original plan's allocated quantities stay in the result. The revision must not overwrite them.
+
+No strategy may treat `b1-v3` as reachable after the closure. Its unmet kits are unreachable demand, not a fairness shortfall.
+
+## Extraction benchmark
+
+### extraction-01
+
+Seed `1104`. Twelve synthetic messages will be written during implementation: three Odia, three Hindi, three English, and three mixed. Each message has a gold label for village, safety, relief-kit quantity, need category, and urgency. Gold text is part of the fixture. It is not model output.
+
+Field accuracy for a field is exact matches divided by 12, after the normalisation rules below. The five fields are reported separately. There is no single hidden score.
+
+Normalisation:
+
+- Village: match on the fixture's village id, not on a fuzzy spelling, unless the implementation later documents a specific alias list in this file before using it.
+- Kit quantity: integer equality.
+- Safety and urgency: enum equality.
+- Need category: the set of categories on the message. Order does not matter.
+
+A message that the model cannot parse counts as a miss on every gold field that was present, and the run status stays `available` only if the model call actually returned. If Featherless is not called, the scenario status is `failed` or `not_run`, never a fabricated accuracy.
+
+The extractor under test is the same structured-extraction client the product uses. The benchmark does not send a second, secret prompt.
+
+## Duplicate benchmark
+
+### duplicates-01
+
+Seed `1105`. Ten synthetic pairs will be labelled in the fixture: five `same` and five `distinct`. The suggester under test is the MVP rule: same village, neither report rejected, arrival times within 6 hours. The score is not used as a second threshold in the benchmark. A pair the rule emits is a positive prediction.
+
+| Quantity | Meaning |
+| --- | --- |
+| Precision | Predicted pairs that are labelled `same` / predicted pairs |
+| Recall | Predicted pairs that are labelled `same` / pairs labelled `same` |
+| F1 | Harmonic mean of precision and recall. Null if precision or recall is undefined because the denominator of either is zero |
+
+Human confirm and reject actions are not part of this score. The benchmark measures suggestions before a person decides.
+
+## Reproducibility
+
+Each future result record contains:
+
+- scenario id and seed
+- strategy id, or `extraction` / `duplicates` for those two scenarios
+- git revision
+- command line
+- dependency versions of OR-Tools, when a solver ran
+- solver status, when a solver ran
+- the metrics in this document
+- `data_origin: synthetic`
+
+The API reads stored records. An empty store returns `not_run` and null metric objects. It does not compute a fresh number inside the request and present it as a published benchmark, and it does not return these scenario inputs as if they were outputs.
 
 ## Current contents
 
-No result record exists. Do not add one until a real run produces it.
+No result record exists. Do not add one in the specification phase.

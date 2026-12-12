@@ -23,7 +23,7 @@ The repository is under development. The foundation commit adds structure and do
 | Cursor | Backend, database, APIs, AI integration, SMS integration, mathematical optimisation, routing, testing, benchmarking, GitHub, documentation, deployment |
 | Claude | Frontend development and frontend API integration only |
 
-Both follow the shared API contract in `docs/api-contract.md`. That contract is not written yet. Do not invent a private API and treat it as agreed. Frontend and backend may proceed in parallel only against an explicit contract, or against a task that is itself the contract stage.
+Both follow `docs/api-contract.md` and `docs/openapi.yaml`. The OpenAPI file is the machine-readable source of truth. If the two disagree, fix both in the same change. Do not invent a private API. Frontend and backend may proceed in parallel against this contract.
 
 **Do not modify files under `frontend/` without explicit permission from the user.** Creating the original `frontend/.gitkeep` was requested for the foundation. Later frontend work belongs to Claude unless the user explicitly asks Cursor to change it.
 
@@ -104,6 +104,8 @@ The owner identity established for this repository:
 
 If `git config` does not match this identity, stop and ask. Do not commit under a different author.
 
-## Current foundation
+## Current status
 
-As of the initial commit, the repository has directories, package markers, `.gitignore`, `.env.example`, this file, `README.md`, and the four docs listed above. No application functionality is implemented. Update this section when a later stage changes that fact, without deleting the rules above.
+The foundation and the Phase 2 specification are written. That includes the architecture, logical data model, REST contract, OpenAPI 3.1 file, optimisation model, benchmark methodology, frontend handoff, and implementation plan.
+
+No application functionality is implemented. There is no FastAPI app, database schema, solver, messaging adapter, benchmark result, or frontend. Update this section when a later stage changes that fact, without deleting the rules above.
