@@ -1,0 +1,1553 @@
+/* =====================================================================
+   Refinement pass (dashboard only). Loaded after obsidian.css.
+   Compact page header · frosted map chrome and popups · readable meters and
+   village chart · System readiness · frosted command palette.
+   ===================================================================== */
+
+/* ------------------------------------------------ shared frosted material */
+.room.ob .glass-pop {
+  border: 0;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 70% at 20% -20%, rgba(255, 255, 255, 0.13), transparent 60%),
+    linear-gradient(180deg, rgba(36, 40, 46, 0.6), rgba(14, 16, 20, 0.62));
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.16),
+    0 18px 40px -14px rgba(0, 0, 0, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .room.ob .glass-pop {
+    background: rgba(20, 23, 27, 0.96);
+  }
+}
+
+/* ------------------------------------------------------------- page header */
+/* One composed plate: dimensional page tile, title + purpose, then actions and
+   quiet operational context on the right. A restrained light sits behind the tile. */
+.room.ob .ob-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 20px;
+  padding: 26px 4px 22px;
+  margin-bottom: 22px;
+  isolation: isolate;
+}
+.room.ob .ob-head::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -40px;
+  top: -70px;
+  width: min(420px, calc(100% + 40px));
+  height: 240px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(101, 217, 198, 0.09), rgba(101, 217, 198, 0) 70%);
+}
+.room.ob .ob-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 45%, rgba(255, 255, 255, 0));
+}
+.room.ob .oh-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: #9fe9dc;
+  background:
+    radial-gradient(120% 90% at 30% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, #24282d, #121417);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 10px 24px -12px rgba(0, 0, 0, 0.9),
+    0 0 0 4px rgba(255, 255, 255, 0.02);
+}
+.room.ob .oh-tile svg {
+  filter: drop-shadow(0 0 6px rgba(101, 217, 198, 0.35));
+}
+.room.ob .oh-title {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.room.ob .ob-head h1 {
+  margin: 0;
+  font-size: clamp(26px, 2.2vw, 34px);
+  font-weight: 420;
+  letter-spacing: -0.028em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.room.ob .oh-title .blurb {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--mute);
+  max-width: 62ch;
+}
+.room.ob .oh-side {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+.room.ob .oh-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.room.ob .oh-extra {
+  display: contents;
+}
+.room.ob .oh-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  align-items: center;
+  border-radius: 11px;
+  font-size: 12.5px;
+  color: var(--mute);
+  white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.room.ob .oh-metric b {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+.room.ob a.oh-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px 0 14px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #c9f4ec;
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(180deg, rgba(101, 217, 198, 0.16), rgba(101, 217, 198, 0.06));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(101, 217, 198, 0.28);
+  transition:
+    transform 0.16s var(--ease),
+    background 0.16s;
+}
+.room.ob a.oh-go:hover {
+  background: linear-gradient(180deg, rgba(101, 217, 198, 0.24), rgba(101, 217, 198, 0.1));
+}
+.room.ob a.oh-go:active {
+  transform: translateY(1px);
+}
+.room.ob a.oh-go svg {
+  transition: transform 0.16s var(--ease);
+}
+.room.ob a.oh-go:hover svg {
+  transform: translate(1px, -1px);
+}
+.room.ob .oh-ctx {
+  min-height: 1.5em;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 12px;
+  color: var(--faint, #7c838c);
+  white-space: nowrap;
+  min-width: 0;
+}
+.room.ob .oh-ctx > span + span::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 9px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+  vertical-align: middle;
+}
+.room.ob .oh-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.room.ob .oh-live .live {
+  width: 6px;
+  height: 6px;
+}
+.room.ob .oh-event {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.room.ob .oh-demo {
+  color: #e9bd84;
+}
+@media (max-width: 900px) {
+  .room.ob .ob-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .room.ob .oh-side {
+    grid-column: 1 / -1;
+    justify-items: start;
+  }
+  .room.ob .oh-act {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 520px) {
+  .room.ob .oh-tile {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .room.ob .oh-ctx {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
+
+/* -------------------------------------------------------- search trigger */
+.room.ob .search-orb {
+  width: auto;
+  padding: 0 12px 0 14px;
+  gap: 10px;
+  grid-auto-flow: column;
+}
+.room.ob .search-orb kbd {
+  font: 500 11px var(--mono);
+  color: var(--mute);
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+@media (max-width: 1180px) {
+  .room.ob .search-orb kbd {
+    display: none;
+  }
+  .room.ob .search-orb {
+    width: 48px;
+    padding: 0;
+  }
+}
+
+/* ---------------------------------------------------- command palette */
+.room.ob .palette-veil {
+  background: rgba(2, 3, 5, 0.42);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  padding-top: 11vh;
+  animation: pal-fade 0.18s ease-out both;
+}
+.room.ob .palette {
+  width: min(640px, calc(100vw - 28px));
+  border-radius: 20px;
+  overflow: hidden;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 60% at 15% -20%, rgba(255, 255, 255, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(40, 44, 50, 0.62), rgba(16, 18, 22, 0.7));
+  -webkit-backdrop-filter: blur(34px) saturate(1.8);
+  backdrop-filter: blur(34px) saturate(1.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 40px 90px -30px rgba(0, 0, 0, 0.95),
+    0 10px 30px -10px rgba(0, 0, 0, 0.6);
+  animation: pal-in 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .room.ob .palette {
+    background: #181b1f;
+  }
+}
+.room.ob .palette-in {
+  gap: 12px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--ink2);
+}
+.room.ob .palette-in input,
+.room.ob .palette-in input:focus,
+.room.ob .palette-in input:focus-visible {
+  height: 56px;
+  font-size: 16px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  border-radius: 0;
+  padding: 0;
+}
+.room.ob .palette-in:focus-within {
+  box-shadow: inset 0 -1px 0 rgba(95, 226, 202, 0.55);
+}
+.room.ob .palette ul {
+  padding: 6px 8px 8px;
+  max-height: min(58vh, 480px);
+}
+.room.ob .palette-group {
+  padding: 12px 10px 6px;
+  font: 500 11px var(--sans, inherit);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--mute);
+}
+.room.ob .palette-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: var(--ink2);
+  transition: background 0.12s;
+}
+.room.ob .pi-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.room.ob .pi-t {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.room.ob .pi-t > span {
+  flex: none;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.room.ob .pi-t small {
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room.ob .pi-go {
+  opacity: 0;
+  color: var(--ink2);
+}
+.room.ob .palette-item[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.room.ob .palette-item[aria-selected='true'] .pi-ico {
+  color: #06100e;
+  background: linear-gradient(180deg, #9ff3e3, #4fcfb9);
+}
+.room.ob .palette-item[aria-selected='true'] .pi-go {
+  opacity: 1;
+}
+.room.ob .palette-foot {
+  display: flex;
+  gap: 18px;
+  padding: 10px 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11.5px;
+  color: var(--mute);
+}
+.room.ob .palette-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.room.ob .palette-foot kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font: 500 10.5px var(--mono);
+  color: var(--ink2);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+@media (max-width: 640px) {
+  .room.ob .pi-t {
+    display: grid;
+    gap: 2px;
+  }
+  .room.ob .palette-foot {
+    display: none;
+  }
+}
+@keyframes pal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+}
+@keyframes pal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------- map control dock */
+.room.ob .atlas .map-dock {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 10px;
+}
+.room.ob .atlas .map-dock .atlas-ctl {
+  position: static;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 16px;
+}
+.room.ob .atlas .map-dock .atlas-ctl button {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--ink2);
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background 0.14s,
+    color 0.14s,
+    transform 0.14s;
+}
+.room.ob .atlas .map-dock .atlas-ctl button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.room.ob .atlas .map-dock .atlas-ctl button:active {
+  transform: scale(0.93);
+}
+.room.ob .atlas .map-dock .atlas-ctl button[aria-pressed='true'] {
+  color: #071311;
+  background: linear-gradient(180deg, #a8f5e6, #57d3bd);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.room.ob .atlas .map-dock .atlas-ctl button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+.room.ob .atlas .dock-sep {
+  display: block;
+  height: 1px;
+  margin: 3px 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+/* tooltips */
+.room.ob .atlas .map-dock button[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translate(4px, -50%);
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #111;
+  background: rgba(244, 245, 243, 0.96);
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.14s,
+    transform 0.14s;
+}
+.room.ob .atlas .map-dock button[data-tip]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.room.ob .atlas .map-dock:has(.atlas-layers) button[data-tip]::after {
+  display: none;
+}
+
+/* layers popover */
+.room.ob .atlas .map-dock .atlas-layers {
+  position: static;
+  width: 236px;
+  margin: 0;
+  padding: 10px 6px 6px;
+  border-radius: 18px;
+  display: grid;
+  gap: 0;
+  animation: ml-in 0.18s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  transform-origin: top right;
+}
+.room.ob .atlas .ml-h {
+  padding: 0 10px 8px;
+  font-size: 12px;
+  font-weight: 520;
+  letter-spacing: 0.02em;
+  color: var(--ink2);
+}
+.room.ob .atlas .ml-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 13px;
+}
+.room.ob .atlas .ml-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.room.ob .atlas .ml-row > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.room.ob .atlas .ml-row small {
+  font-size: 11px;
+  color: var(--mute);
+}
+.room.ob .switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 19px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.room.ob .switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff, #dfe3e2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 0.18s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.room.ob .switch:checked {
+  background: linear-gradient(180deg, #6fe3cf, #2fae99);
+}
+.room.ob .switch:checked::before {
+  transform: translateX(13px);
+}
+.room.ob .switch:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+@keyframes ml-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px) scale(0.97);
+  }
+}
+
+/* legend moves to the lower left, clear of the mode switch and popups */
+.room.ob .atlas .geo-legend-wrap > summary {
+  top: auto;
+  bottom: 34px;
+  left: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+.room.ob .atlas .geo-legend-wrap .geo-legend {
+  top: auto;
+  bottom: 72px;
+  left: 14px;
+  border-radius: 16px;
+}
+.room.ob .atlas .geo-attrib {
+  padding: 6px 14px 8px;
+}
+
+/* -------------------------------------------------------------- map popup */
+.room.ob .atlas .map-pop {
+  position: absolute;
+  z-index: 7;
+  width: 252px;
+  padding: 12px 14px 12px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(9px) saturate(1.4);
+  backdrop-filter: blur(9px) saturate(1.4);
+  animation: view-in 0.14s ease-out;
+}
+.room.ob .atlas .map-pop[role='tooltip'] {
+  pointer-events: none;
+}
+.room.ob .atlas .map-pop::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--ay) - 6px);
+  width: 12px;
+  height: 12px;
+  background: rgba(30, 34, 39, 0.92);
+  box-shadow: inset 1px -1px 0 rgba(255, 255, 255, 0.1);
+  transform: rotate(45deg);
+}
+.room.ob .atlas .map-pop.side-r::before {
+  left: -6px;
+}
+.room.ob .atlas .map-pop.side-l::before {
+  right: -6px;
+  box-shadow: inset -1px 1px 0 rgba(255, 255, 255, 0.1);
+}
+.room.ob .atlas .mp-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ink2);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+.room.ob .atlas .mp-x:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.14);
+}
+.room.ob .atlas .mp-kind {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--mute);
+}
+.room.ob .atlas .mp-title {
+  display: block;
+  margin: 2px 26px 8px 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) dt {
+  color: var(--mute);
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) dd {
+  margin: 0;
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) dd small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--mute);
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) dd.warn {
+  color: var(--warn);
+}
+.room.ob .atlas :is(.mp-dl, .pick-dl) dd.crit {
+  color: var(--crit);
+}
+.room.ob .atlas .mp-note {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #b8cdf2;
+}
+.room.ob .atlas .map-pop .cc-pick {
+  position: static;
+  width: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+.room.ob .atlas .map-pop .cc-pick .ops-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.room.ob .atlas .map-pop .cc-pick p {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--warn);
+}
+.room.ob .atlas .map-pop .cc-pick .ops-link {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+/* -------------------------------------------------------------- markers */
+.room.ob .atlas .gm-depot {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+.room.ob .atlas .gm-label {
+  font-size: 11.5px;
+  font-weight: 540;
+}
+.room.ob .atlas .gm-warehouse .gm-label {
+  font-weight: 600;
+}
+.room.ob .atlas .gm.offshore .gm-dot {
+  outline: none;
+}
+
+/* ------------------------------------------------ verified-demand meter */
+.room.ob .meter {
+  position: relative;
+}
+.room.ob .meter-mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 0 0 1.5px rgba(8, 9, 11, 0.85),
+    0 0 8px rgba(255, 255, 255, 0.35);
+  z-index: 1;
+  pointer-events: auto;
+}
+.room.ob .meter-mark[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  padding: 4px 9px;
+  border-radius: 8px;
+  font: 500 11.5px/1.2 inherit;
+  white-space: nowrap;
+  color: #111;
+  background: #f4f5f3;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.14s,
+    transform 0.14s;
+}
+.room.ob .meter:hover .meter-mark[data-tip]::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.room.ob .meter i.mk::after {
+  display: none;
+}
+.room.ob .demand-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.room.ob .demand-key i {
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(8, 9, 11, 0.85);
+}
+.room.ob .seg-row small {
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------ village chart */
+.room.ob .vil-h {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.room.ob .vil-h h2 {
+  white-space: nowrap;
+}
+.room.ob .vil-h .peak-pill {
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+.room.ob .vil-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.room.ob .vil-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.room.ob .vil-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.room.ob .vil-key .k-total {
+  background: linear-gradient(180deg, #3a3e45, #1b1d21);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.room.ob .vil-key .k-plan {
+  background: linear-gradient(180deg, #a6f7e8, #16877b);
+}
+.room.ob .vil-key .k-unmet {
+  background: linear-gradient(180deg, #ffd9a8, #b5651f);
+}
+.room.ob .vil-key .k-none {
+  border: 1.5px dashed rgba(255, 255, 255, 0.35);
+  background: none;
+}
+.room.ob .ov-villages {
+  container-type: inline-size;
+}
+.room.ob .ov-villages .caps {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(4px, 1cqi, 12px);
+  overflow: visible;
+  padding: 30px 0 0;
+}
+.room.ob .ov-villages .cap-col {
+  min-width: 0;
+}
+.room.ob .ov-villages .cap-track {
+  max-width: 46px;
+}
+.room.ob .ov-villages .cap-label {
+  max-width: 100%;
+  font-size: 12px;
+  text-align: center;
+}
+/* narrow cards: a compact list of horizontal capsules, all villages readable */
+@container (max-width: 620px) {
+  .room.ob .ov-villages .caps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 6px;
+  }
+  .room.ob .ov-villages .cap-col {
+    display: grid;
+    grid-template-columns: minmax(74px, 30%) minmax(0, 1fr) auto;
+    grid-template-areas: 'label track val';
+    align-items: center;
+    justify-items: stretch;
+    gap: 10px;
+  }
+  .room.ob .ov-villages .cap-label {
+    grid-area: label;
+    text-align: left;
+  }
+  .room.ob .ov-villages .cap-val {
+    grid-area: val;
+    min-width: 44px;
+    text-align: right;
+  }
+  .room.ob .ov-villages .cap-track {
+    grid-area: track;
+    height: 14px;
+    max-width: none;
+    align-items: stretch;
+  }
+  .room.ob .ov-villages .cap {
+    height: 100% !important;
+    width: var(--w, 100%);
+    border-radius: 999px;
+    animation-name: cap-grow-x;
+    transform-origin: left;
+  }
+  .room.ob .ov-villages .cap-fill {
+    top: 0;
+    bottom: 0;
+    right: auto;
+    height: auto !important;
+    width: var(--p, 0%);
+    border-radius: 999px;
+    animation-name: cap-grow-x;
+    transform-origin: left;
+  }
+  .room.ob .ov-villages .cap-tip {
+    bottom: calc(100% + 4px);
+  }
+}
+@keyframes cap-grow-x {
+  from {
+    transform: scaleX(0.05);
+  }
+}
+
+/* -------------------------------------------------------- system readiness */
+.room.ob .ov-svc {
+  display: block;
+  padding: 22px 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.room.ob .ready {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+.room.ob .ready li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.06), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.room.ob .ready-ico {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: linear-gradient(180deg, #33373d, #17191c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 6px 14px -8px #000;
+}
+.room.ob .ready-t {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.room.ob .ready-t b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.room.ob .ready-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.room.ob .ready-s i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mute);
+}
+.room.ob .ready-ok .ready-s i {
+  background: var(--signal);
+  box-shadow: 0 0 0 3px rgba(95, 226, 202, 0.16);
+}
+.room.ob .ready-warn .ready-s i {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(243, 168, 92, 0.16);
+}
+.room.ob .ready-crit .ready-s i {
+  background: var(--crit);
+  box-shadow: 0 0 0 3px rgba(240, 124, 110, 0.16);
+}
+.room.ob .ready-t small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mute);
+}
+.room.ob .diag {
+  margin-top: 14px;
+}
+.room.ob .diag summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.room.ob .diag dl {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.room.ob .diag dl > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: 12px;
+  font-size: 12px;
+}
+.room.ob .diag dt {
+  color: var(--ink2);
+  text-transform: capitalize;
+}
+.room.ob .diag dt small {
+  display: block;
+  color: var(--mute);
+  text-transform: none;
+}
+.room.ob .diag dd {
+  margin: 0;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .room.ob .diag dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+/* ---------------------------------------------------------- general polish */
+.room.ob :is(h1, h2, h3, .card-h h2) {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room.ob :is(.palette, .palette-veil, .map-pop, .atlas-layers, .switch, .switch::before) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* village chart: the capsules use the card's full height instead of leaving a gap above them */
+.room.ob .ov-villages .caps {
+  flex: 1;
+  grid-template-rows: minmax(var(--h), 1fr);
+}
+.room.ob .ov-villages .cap-col {
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: end;
+}
+.room.ob .ov-villages .cap-track {
+  height: 100%;
+  min-height: var(--h);
+}
+.room.ob .demand-key {
+  width: auto;
+}
+@container (max-width: 620px) {
+  .room.ob .ov-villages .caps {
+    grid-template-rows: none;
+  }
+  .room.ob .ov-villages .cap-col {
+    height: auto;
+    grid-template-rows: none;
+  }
+  .room.ob .ov-villages .cap-track {
+    height: 14px;
+    min-height: 0;
+  }
+}
+
+/* legend pill sits beside the attribution lines, never on top of them */
+.room.ob .atlas .geo-legend-wrap > summary {
+  bottom: 12px;
+}
+.room.ob .atlas .geo-legend-wrap .geo-legend {
+  bottom: 50px;
+}
+.room.ob .atlas .geo-attrib {
+  padding-left: 104px;
+  min-height: 46px;
+  align-content: end;
+}
+
+/* ------------------------------------------------------------ villages split */
+.room.ob .vsplit {
+  grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.room.ob .vsplit > .panel {
+  margin: 0;
+}
+.room.ob .vlist {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.room.ob .vtools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) auto;
+  align-items: end;
+  gap: 10px;
+  margin: 0;
+}
+.room.ob .vtools .ops-link {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 10px;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.room.ob .vnote {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.room.ob .vlist .ops-table {
+  overflow-x: auto;
+}
+.room.ob .vlist table {
+  min-width: 640px;
+}
+.room.ob .vlist :is(th, td) {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  vertical-align: middle;
+}
+.room.ob .vlist th {
+  white-space: nowrap;
+}
+.room.ob .vlist td small {
+  display: block;
+  margin-top: 1px;
+}
+.room.ob .vlist td.vneeds {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room.ob .vlist td.vwhen {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--mute);
+}
+.room.ob .vmap {
+  position: sticky;
+  top: calc(var(--top) + 16px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  height: clamp(520px, calc(100vh - 250px), 860px);
+  min-height: 520px;
+  margin: 0;
+}
+.room.ob .vmap > :first-child:not(.fine) {
+  min-height: 0;
+  height: 100%;
+}
+.room.ob .vmap .atlas,
+.room.ob .vmap .geo {
+  height: 100%;
+  min-height: 0;
+}
+.room.ob .vmap .fine {
+  margin: 0;
+}
+@media (max-width: 1360px) {
+  .room.ob .vsplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room.ob .vmap {
+    position: static;
+    height: 540px;
+    min-height: 0;
+  }
+}
+@media (max-width: 620px) {
+  .room.ob .vtools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room.ob .vmap {
+    height: 440px;
+  }
+}
+
+/* -------------------------------------------------------------- audit trail */
+.room.ob .ev-day {
+  position: sticky;
+  top: calc(var(--top) + 8px);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 18px 0 8px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  font: 500 12.5px/1 inherit;
+  font-family: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink2);
+  background: linear-gradient(180deg, rgba(40, 44, 50, 0.82), rgba(22, 24, 28, 0.82));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 8px 18px -10px rgba(0, 0, 0, 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+.room.ob .ops-events li:first-child .ev-day {
+  margin-top: 4px;
+}
+.room.ob .ev-day svg {
+  color: var(--signal);
+}
+.room.ob .ev-day small {
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--mute);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.room.ob .ops-events:not(.compact)::before {
+  display: none;
+}
+.room.ob .ops-events:not(.compact) .ev-row {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px 0 14px;
+}
+.room.ob .ops-events:not(.compact) .ev-row::before {
+  display: block;
+  left: 15.5px;
+  top: 44px;
+  bottom: -10px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+}
+.room.ob .ops-events:not(.compact) li:has(+ li .ev-day) .ev-row::before {
+  display: none;
+}
+.room.ob .ops-events:not(.compact) .ev-dot {
+  width: 32px;
+  height: 32px;
+  margin-top: 1px;
+}
+.room.ob .ops-events:not(.compact) .ev-title {
+  align-items: center;
+  min-height: 32px;
+}
+.room.ob .ops-events:not(.compact) .ev-title time {
+  font-size: 12px;
+  color: var(--mute);
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  font-variant-numeric: tabular-nums;
+}
+.room.ob .ev-body p {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  opacity: 0.86;
+}
+.room.ob abbr.uid {
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(255, 255, 255, 0.28);
+  cursor: help;
+  font-size: 0.94em;
+}
+.room.ob .audit-side form.ops-fields {
+  display: grid;
+  gap: 12px;
+}
+.room.ob .audit-side form.ops-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.room.ob .audit-side :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+.room.ob .audit-side input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+.room.ob .audit-side .ops-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .room.ob .ev-day {
+    background: #1d2024;
+  }
+}
+.room.ob .vmap .atlas {
+  display: flex;
+  flex-direction: column;
+}
+.room.ob .vmap .atlas-stage {
+  aspect-ratio: auto;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+.room.ob .vlist .kv {
+  gap: 8px;
+}
+.room.ob .vlist .kv > :last-child {
+  width: 36px;
+  min-width: 36px;
+}
+.room.ob .vlist td:first-child {
+  min-width: 150px;
+}
+.room.ob .vlist .badge {
+  white-space: nowrap;
+}
+.room.ob .vlist .vcontact small {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--mute);
+}
+.room.ob .vlist .vcontact small.vcut {
+  color: #f0a39a;
+}
+.room.ob .vlist :is(th, td) {
+  padding-left: 11px;
+  padding-right: 11px;
+}
+.room.ob .vlist td:first-child :is(a, small) {
+  white-space: normal;
+}
+@media (max-width: 1480px) {
+  .room.ob .vsplit {
+    grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+  }
+  .room.ob .vlist :is(th, td) {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+}
+@media (max-width: 1360px) {
+  .room.ob .vsplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.room.ob .op-gate {
+  position: relative;
+}
+.room.ob .op-btn {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.room.ob .op-btn {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 530;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.room.ob .op-btn:hover { background: #20302f; color: #b6fff0; }
+.room.ob .operator-mobile { display: none; }
+.room.ob .op-err { position: absolute; top: 100%; right: 0; padding: 12px; width: 200px; color: #ffb7ac; background: #18171a; border-radius: 12px; }
+@media (max-width:1340px) {
+  .room.ob .operator-mobile { display: inline; color: var(--signal); }
+}
+@media (max-width:1180px) {
+  .room.ob .dock { gap: 8px; }
+  .room.ob .rail-burger { display: grid !important; }
+  .room.ob .dock-right { gap: 8px; }
+  .room.ob .op-btn, .room.ob .orb { min-height: 44px; min-width: 44px; }
+  .room.ob .dock-nav {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: auto;
+    right: 12px;
+    width: min(360px,calc(100vw - 24px));
+    height: auto;
+    max-height: calc(100svh - var(--top) - 18px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 10px;
+    gap: 2px;
+    background: #101619;
+    border-radius: 22px;
+    box-shadow: inset 0 1px 0 #fff2, inset 0 0 0 1px #ffffff12, 0 18px 60px #000a;
+  }
+  .room.ob .dock-nav.open { display: grid; visibility: visible; opacity: 1; transform: none; }
+  .room.ob .dock-nav a,.room.ob .dock-nav a.back,.room.ob .dock-nav a.gap {
+    display: flex;
+    margin: 0;
+    padding: 0 14px;
+    min-height: 44px;
+    gap: 12px;
+    border-radius: 12px;
+  }
+  .room.ob .dock-nav a span, .room.ob .dock-nav a svg { display: block; }
+  .room.ob .dock-nav a.gap::before, .room.ob .dock-nav a::after { display: none; }
+  .room.ob .dock-nav a[aria-current] { color: var(--signal); background: #76efdc12; }
+  .room.ob .dock-nav .nav-badge { position: static; margin-left: auto; }
+}
+@media(max-width:760px) {
+  .room.ob .atlas .map-mode button { width: auto; height: 40px; padding: 0 8px; font-size: 12px; gap: 4px; }
+  .room.ob .atlas .map-dock .atlas-ctl button { width: 40px; height: 40px; }
+  .room.ob .atlas .map-pop { max-width: calc(100% - 84px); max-height: calc(100% - 112px); overflow: auto; }
+  .room.ob .atlas .geo-legend-wrap .geo-legend { max-width: calc(100% - 28px); }
+  .room.ob .atlas .geo-attrib { font-size: 10px; }
+  .room.ob .atlas .geo-legend-wrap > summary { min-height: 38px; display: flex; align-items: center; }
+  .room.ob :is(input,select,textarea):not([type=checkbox],[type=radio]) { font-size: 16px; }
+}
+/* Concurrent queries share a single visual indicator without moving the controls.
+   Keep individual status announcements available to assistive technology. */
+@supports selector(:has(*)) {
+  .room.ob .query-loading {
+    position: absolute;
+    margin: 0;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .room.ob:has(.query-loading) .dock::after {
+    content: 'Loading…';
+    position: absolute;
+    top: 100%;
+    right: var(--pad);
+    padding: 5px 12px;
+    border-radius: 0 0 10px 10px;
+    background: var(--c1);
+    color: var(--mute);
+    font-size: 12px;
+    pointer-events: none;
+    animation: view-in 120ms 180ms backwards;
+  }
+}
+
+/* Keep SVG icons independent of the map canvas, and prevent the in-map
+   legend from feeding extra height into the network ResizeObserver. */
+.room.ob .atlas-stage button svg { width: 16px; height: 16px; flex: none; }
+.room.ob .atlas .map-dock .atlas-layers,
+.room.ob .atlas .map-pop { background-color: #10191ff2; }
+.room.ob .atlas .map-dock:has(.atlas-layers) { z-index: 9; }
+@media (max-width: 760px) {
+  .room.ob .atlas:not(.geo) .atlas-stage > svg { position: absolute; inset: 0; }
+  .room.ob .atlas:not(.fill):not(.is-full) .atlas-stage {
+    width: 100%;
+    aspect-ratio: auto;
+    height: 418px;
+  }
+  .room.ob .vmap { height: auto; }
+  .room.ob .plan-split > * { min-width: 0; }
+  .room.ob .plan-split > .plan-stack, .room.ob .plan-split > form.panel, .room.ob .split-detail, .room.ob .qrail {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .room.ob .atlas .atlas-stage > .atlas-legend {
+    position: absolute;
+    inset: auto 12px 12px;
+    max-width: none;
+    border-radius: 14px;
+    background: #10191ff0;
+    gap: 3px 10px;
+    font-size: 11px;
+  }
+  .room.ob .atlas .geo-legend-wrap[open] .geo-legend {
+    position: absolute;
+    display: grid;
+    grid-template-columns: 1fr;
+    max-height: calc(100% - 130px);
+    bottom: 60px;
+    overflow: auto;
+    background: #10191ff7;
+    z-index: 8;
+  }
+  .room.ob .atlas .geo-legend > div:last-child { padding: 8px 0 0; border: 0; }
+  .room.ob .atlas .map-dock .atlas-layers { max-width: calc(100vw - 174px); }
+  .room.ob .atlas .ml-row { min-height: 44px; }
+  .room.ob .atlas .map-pop .mp-x { min-width: 32px; min-height: 32px; }
+  .room.ob .atlas:not(.geo) .map-pop { top: 64px !important; left: 10px !important; }
+  .room.ob .atlas .map-pop::before { display: none; }
+  .room.ob .atlas .geo-attrib { color: #d3e2ec; }
+  .room.ob .oh-ctx { color: #a5adb4; }
+}
+
+.room.ob .public-mode { display: none; }
+@media (min-width:350px) and (max-width:760px) {
+  .room.ob .public-mode { display: block; color: #b5c3cb; font-size: 12px; white-space: nowrap; }
+}

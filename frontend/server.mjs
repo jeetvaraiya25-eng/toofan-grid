@@ -4,16 +4,20 @@ import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { evidence } from './evidence.mjs'
+import { createGateway, localAccessCode, localSigningSecret } from './gateway.mjs'
 
 const test = process.argv.includes('--test-copy')
-const live = !test && process.argv.includes('--operator')
-const port = test ? 3174 : 3173
-const upstream = live ? 8003 : test ? 8174 : 8173
+const synthetic = !test && process.argv.includes('--synthetic')
+const live = !test && !synthetic && process.argv.includes('--operator')
+const port = test ? 3174 : synthetic ? 3175 : 3173
+const upstream = live ? 8003 : test ? 8174 : synthetic ? 8175 : 8173
+// TOOFAN_PYTHON lets a reviewer point at a virtual environment kept outside backend/.
+const python = process.env.TOOFAN_PYTHON || '../backend/.venv/bin/python'
 const token = live ? process.env.OPERATOR_API_TOKEN : randomUUID()
 if (!token) throw Error('Configure OPERATOR_API_TOKEN on the server.')
 let child
 if (!live) {
-  child = spawn('../backend/.venv/bin/python', ['-B', 'isolate.py', String(upstream)], {
+  child = spawn(python, ['-B', synthetic ? 'synthetic.py' : 'isolate.py', String(upstream)], {
     env: { PATH: process.env.PATH, OPERATOR_API_TOKEN: token },
     stdio: 'inherit',
   })
@@ -30,33 +34,41 @@ if (!live) {
       break
   }
 }
-const contract = await readFile('../docs/openapi.yaml', 'utf8')
-const allowed = [
-  ...contract.matchAll(/^ {2}\/api\/v1\/(?!webhooks)([a-z/{}_0-9-]+):\n {4}(get|post|patch):/gm),
-].map(([, path, verb]) => [
-  verb.toUpperCase(),
-  new RegExp('^' + path.replace(/\{\w+\}/g, '[a-zA-Z0-9_-]+') + '$'),
-])
-allowed.push(['POST', /^allocation-runs$/])
+const accessCode = localAccessCode()
+const gateway = createGateway({
+  token,
+  upstream: 'http://127.0.0.1:' + upstream,
+  accessCode,
+  signingSecret: localSigningSecret(accessCode),
+  secure: false,
+  production: false,
+  isolated: !live,
+  test,
+  synthetic,
+  evidence,
+})
 const types = {
   html: 'text/html',
   js: 'text/javascript',
   css: 'text/css',
   woff2: 'font/woff2',
+  woff: 'font/woff',
   webp: 'image/webp',
   svg: 'image/svg+xml',
+  png: 'image/png',
+  json: 'application/json',
 }
 createServer(async (req, res) => {
   const host = req.headers.host
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   )
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  function json(code, value) {
-    res.writeHead(code, { 'Content-Type': 'application/json' })
+  function json(code, value, extra = {}) {
+    res.writeHead(code, { 'Content-Type': 'application/json', ...extra })
     res.end(JSON.stringify(value))
   }
   function fail(code, message) {
@@ -84,46 +96,40 @@ createServer(async (req, res) => {
     )
       return fail(403, 'Same-origin requests only')
     const path = pathname.slice(8)
-    if (path === 'context') return json(200, { isolated: !live, test })
-    const route = path === 'evidence' ? 'benchmarks' : path
-    if (
-      !(route === 'health' && req.method === 'GET') &&
-      !allowed.some(([verb, re]) => verb === req.method && re.test(route))
-    )
-      return fail(404, 'Unknown operation')
-    const headers = {}
-    if (!['health', 'public/overview'].includes(route)) headers.Authorization = 'Bearer ' + token
-    let body
-    if (req.method !== 'GET') {
-      const chunks = []
+    const chunks = []
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
       let n = 0
       for await (const chunk of req) {
         n += chunk.length
         if (n > 100000) return fail(413, 'Request too large')
         chunks.push(chunk)
       }
-      body = Buffer.concat(chunks)
-      headers['Content-Type'] = 'application/json'
-      if (route === 'messages/simulations') {
-        if (
-          live &&
-          !/^\s*(HELP|SAFE|MEDICAL|RESCUE|मदद|सुरक्षित|चिकित्सा|बचाव|ସହାୟତା|ସୁରକ୍ଷିତ|ଚିକିତ୍ସା|ଉଦ୍ଧାର)\s*\|/iu.test(
-            JSON.parse(body).raw_text,
-          )
-        )
-          return fail(422, 'Use structured SMS only')
-        headers['Idempotency-Key'] = req.headers['idempotency-key'] || ''
-      }
     }
-    const response = await fetch(
-      'http://127.0.0.1:' + upstream + (route === 'health' ? '/' : '/api/v1/') + route + search,
-      { method: req.method, headers, body, redirect: 'error', signal: AbortSignal.timeout(45000) },
+    const body = chunks.length ? Buffer.concat(chunks) : undefined
+    if (
+      live &&
+      req.method === 'POST' &&
+      path === 'messages/simulations' &&
+      !/^\s*(HELP|SAFE|MEDICAL|RESCUE|मदद|सुरक्षित|चिकित्सा|बचाव|ସହାୟତା|ସୁରକ୍ଷିତ|ଚିକିତ୍ସା|ଉଦ୍ଧାର)\s*\|/iu.test(
+        JSON.parse(body?.toString() || '{}').raw_text || '',
+      )
     )
-    const result = await response.json()
-    json(response.status, path === 'evidence' && response.ok ? await evidence(result) : result)
+      return fail(422, 'Use structured SMS only')
+    const result = await gateway.handle({
+      method: req.method,
+      path,
+      search,
+      headers: req.headers,
+      body,
+      ip: req.socket.remoteAddress || 'local',
+    })
+    json(result.status, result.body, result.cookie ? { 'Set-Cookie': result.cookie } : {})
   } catch {
     fail(502, 'The local API did not respond correctly. Refresh before retrying a change.')
   }
 }).listen(port, '127.0.0.1', () =>
-  console.log('Toofan Grid http://localhost:' + port, live ? 'operator' : 'isolated copy'),
+  console.log(
+    'Toofan Grid http://localhost:' + port,
+    live ? 'operator' : synthetic ? 'synthetic seed (no SMS records)' : 'isolated copy',
+  ),
 )

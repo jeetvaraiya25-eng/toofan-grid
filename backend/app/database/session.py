@@ -33,7 +33,8 @@ def get_engine() -> Engine:
         connect_args["check_same_thread"] = False
         connect_args["timeout"] = 30
     else:
-        connect_args["connect_timeout"] = 3
+        # Neon can take longer than a local socket to accept the first connection.
+        connect_args["connect_timeout"] = 15
     engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
     if url.startswith("sqlite"):
 

@@ -1,0 +1,133 @@
+{
+ "provenance": "Output of frontend/evidence.mjs through the frozen benchmark API on 2026-12-12. evidence.mjs reads benchmark/results files pinned by SHA-256 at bf720b4. tests/landing-evidence.test.mjs recomputes these values from the files.",
+ "status": "available",
+ "historical": {
+  "totals": {
+   "first_come_first_served": {
+    "demand": 5438,
+    "allocated": 1420,
+    "violations": 0,
+    "fairness": 1896,
+    "travel": 3623,
+    "optimal": 0
+   },
+   "proportional": {
+    "demand": 5438,
+    "allocated": 897,
+    "violations": 0,
+    "fairness": 2041,
+    "travel": 4076,
+    "optimal": 0
+   },
+   "urgency_greedy": {
+    "demand": 5438,
+    "allocated": 1427,
+    "violations": 0,
+    "fairness": 1867,
+    "travel": 4861,
+    "optimal": 0
+   },
+   "optimisation": {
+    "demand": 5438,
+    "allocated": 1602,
+    "violations": 0,
+    "fairness": 1754,
+    "travel": 4886,
+    "optimal": 50
+   }
+  },
+  "times": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   2,
+   2,
+   2,
+   2,
+   2,
+   2,
+   3,
+   3,
+   3,
+   3,
+   4,
+   4,
+   5,
+   6,
+   7,
+   9,
+   10,
+   10,
+   12,
+   13,
+   14,
+   15,
+   17,
+   17,
+   18,
+   18,
+   21,
+   21,
+   23,
+   32,
+   48,
+   58,
+   63,
+   63,
+   67,
+   110,
+   114,
+   116,
+   159,
+   358,
+   496
+  ],
+  "attempted": 60,
+  "completed": 43
+ },
+ "earlier": 897,
+ "revised": 1183,
+ "critical": {
+  "optimisation": 168,
+  "urgency_greedy": 228,
+  "first_come_first_served": 1019,
+  "proportional": 941
+ },
+ "pairs": {
+  "n": 32,
+  "precision": 1,
+  "recall": 0.9375,
+  "f1": 0.9677
+ },
+ "control": {
+  "n": 14,
+  "rules": {
+   "kits": 12,
+   "safety": 13,
+   "urgency": 14,
+   "categories": 10
+  },
+  "mock": {
+   "kits": 14,
+   "safety": 14,
+   "urgency": 14,
+   "categories": 14
+  }
+ },
+ "carrier": {
+  "before": 90,
+  "after": 94,
+  "allocated": 90,
+  "valid": true
+ },
+ "heldout": {
+  "attempted": 14,
+  "valid": 14
+ }
+}

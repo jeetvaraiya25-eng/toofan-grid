@@ -559,7 +559,9 @@ const pages = [
   ['Carrier SMS', RadioTower],
 ] as const
 export function Evidence() {
-  const [page, setPage] = useState('Allocation')
+  const [page, setPage] = useState(() =>
+    new URLSearchParams(location.search).get('tab') === 'carrier' ? 'Carrier SMS' : 'Allocation',
+  )
   const q = useApi<Publication>('evidence')
   return (
     <div className="ev-lab">

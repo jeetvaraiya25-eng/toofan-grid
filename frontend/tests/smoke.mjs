@@ -45,7 +45,7 @@ for (const engine of [chromium, webkit]) {
       if (!path || path === 'command') console.log(name, path, info)
       await p.screenshot({ path: dir + '/' + name + '-' + (path || 'hero') + '.png' })
       if (!path) {
-        for (const sel of ['.coast', '.journey', '.extract', '.solve', '.proof', '.preview', 'footer']) {
+        for (const sel of ['.descent', '.signal', '.chamber', '.alloc', '.evidence', '.reveal', 'footer']) {
           await p.evaluate(
             (s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }),
             sel,

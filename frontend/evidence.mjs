@@ -14,14 +14,21 @@ const sources = {
   'extraction-heldout-v3': '7abe1aeb4044778470a60a0f460eb960c221b7e0cbc324b5873344136faff053',
 }
 async function publication(name) {
-  try {
-    const file = await readFile(new URL('../benchmark/results/' + name + '.json', import.meta.url))
-    return createHash('sha256').update(file).digest('hex') === sources[name]
-      ? JSON.parse(file.toString())
-      : null
-  } catch {
-    return null
+  // Packaged copies live beside this module so a frontend-rooted Vercel deploy
+  // can read them. The repository benchmark directory remains the local source.
+  const locations = [
+    new URL('./publications/' + name + '.json', import.meta.url),
+    new URL('../benchmark/results/' + name + '.json', import.meta.url),
+  ]
+  for (const url of locations) {
+    try {
+      const file = await readFile(url)
+      if (createHash('sha256').update(file).digest('hex') === sources[name]) return JSON.parse(file.toString())
+    } catch {
+      /* Try the next location. */
+    }
   }
+  return null
 }
 
 function suite(file, index) {

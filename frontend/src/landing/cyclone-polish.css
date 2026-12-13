@@ -1,0 +1,7 @@
+/* Cyclone polish: imported by world.ts so landing.css and Story.tsx stay untouched.
+   The rotating cyan "sweep" dash on the hero reticle had no meaning and, because
+   SVG transform-origin differs between engines, could orbit off the eye and float
+   above the headline (Safari). The tick ring and eye ring remain. */
+.lp .reticle .sweep {
+  display: none;
+}

@@ -1,6 +1,10 @@
 import { api, useApi, State, type S } from './api'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Network } from './Ops'
+import { Atlas } from './console/Atlas'
+import { Flow } from './console/Flow'
+import { Bar, Num, Ring, Seg, Skeleton } from './console/ui'
+import { param } from './console/router'
 import './plans.css'
 
 type Run = S['AllocationRun']
@@ -79,7 +83,7 @@ function Metrics({ items }: { items: Record<string, ReactNode> }) {
       {Object.entries(items).map(([name, value]) => (
         <div key={name}>
           <dt>{name}</dt>
-          <dd>{value ?? '—'}</dd>
+          <dd>{typeof value === 'number' ? <Num value={value} /> : (value ?? '—')}</dd>
         </div>
       ))}
     </dl>
@@ -229,6 +233,7 @@ export function Resources() {
     <div className="plan-stack">
       <State q={supply} />
       <State q={demand} />
+      {supply.loading && <Skeleton rows={6} h={48} />}
       {all && (
         <Metrics
           items={{
@@ -238,6 +243,58 @@ export function Resources() {
             'Verified demand · kits': demand.data?.total_verified_kits,
           }}
         />
+      )}
+      {all && all.length > 0 && (
+        <div className="depots" role="list" aria-label="Warehouses">
+          {all.map((w) => {
+            const fleet = w.vehicle_count * w.vehicle_capacity_kits
+            const out = Math.min(w.inventory_kits, fleet)
+            // one scale for every warehouse, so silos compare across cards
+            const max = Math.max(1, ...all.map((x) => Math.max(x.inventory_kits, x.vehicle_count * x.vehicle_capacity_kits)))
+            const limit = fleet < w.inventory_kits ? 'fleet-limited' : fleet > w.inventory_kits ? 'stock-limited' : 'balanced'
+            return (
+              <button
+                key={w.id}
+                role="listitem"
+                className={'depot' + (current?.id === w.id ? ' on' : '')}
+                aria-pressed={current?.id === w.id}
+                onClick={() => select(w.id)}
+              >
+                <span className="depot-name">{w.name.replace(/^Synthetic /, '')}</span>
+                <span className="depot-body">
+                  <span className="depot-lead">
+                    <small>Can leave</small>
+                    <b>≤ {out}</b>
+                    <small>kits · {limit}</small>
+                  </span>
+                  <span className="silos" aria-hidden>
+                    {(
+                      [
+                        ['Stock', w.inventory_kits, 'stock'],
+                        ['Fleet', fleet, 'fleet'],
+                      ] as const
+                    ).map(([k, v, c]) => (
+                      <span key={k} className={'silo ' + c}>
+                        <span className="silo-t">
+                          <i style={{ height: (100 * v) / max + '%' }} />
+                          <em style={{ bottom: (100 * out) / max + '%' }} />
+                        </span>
+                        <b className="mono">{v}</b>
+                        <small>{k}</small>
+                      </span>
+                    ))}
+                  </span>
+                </span>
+                <span className="depot-foot">
+                  {w.vehicle_count} vehicles × {w.vehicle_capacity_kits} kits · line marks what can leave
+                </span>
+                <span className="sr">
+                  Stock {w.inventory_kits} kits, fleet capacity {fleet} kits, at most {out} kits can leave
+                </span>
+              </button>
+            )
+          })}
+        </div>
       )}
       <div className="plan-split">
         <div>
@@ -548,7 +605,7 @@ function Analysis({ r }: { r: Run }) {
                 </p>
               ))}
             <p>{cert.limitations}</p>
-            <small>Snapshot SHA-256 · {cert.snapshot_sha256}</small>
+            <small className="hash">Snapshot SHA-256 · {cert.snapshot_sha256}</small>
           </>
         )}
       </section>
@@ -700,16 +757,53 @@ function Results({ r }: { r: Run }) {
   )
 }
 
-const runParam = new URLSearchParams(globalThis.location?.search).get('run') || ''
-const initialRun = /^[\da-f-]{36}$/i.test(runParam) ? runParam : ''
+// Read when a view mounts, so client-side navigation to ?run= works.
+const initialRunParam = () => {
+  const run = param('run') || ''
+  return /^[\da-f-]{36}$/i.test(run) ? run : ''
+}
 const runName = (r: Run) =>
   `${short(r.id)} · ${r.mode} ${r.kind} · ${r.solver_status} · ${r.approval_status} · gap ${gap(r)} · ${time(r.created_at)}`
+
+function PlanPicture({ r }: { r: Run }) {
+  const map = useApi<Graph>('road-network')
+  return (
+    <div className="plan-picture">
+      <section className="panel">
+        <header className="sec-head">
+          <h3>Trips on the road network</h3>
+          <small>Shortest open path on the run's snapshot</small>
+        </header>
+        <State q={map} />
+        {map.data ? <Atlas network={map.data} run={r} snapshotRoads /> : <Skeleton rows={6} h={22} />}
+        <p className="plan-note">
+          The API stores each trip, not its path. Paths are redrawn with the model's rule: shortest open path by
+          integer minutes on this run's input snapshot. Where two paths tie, one is shown. Road status is drawn as
+          recorded in that snapshot{r.mode === 'simulation' ? ', so hypothetical closures appear here only' : ''}.
+        </p>
+      </section>
+      <section className="panel">
+        <header className="sec-head">
+          <h3>Kit flow</h3>
+          <small>{r.vehicle_trips.reduce((n, t) => n + t.trips, 0)} vehicle trips</small>
+        </header>
+        <Flow run={r} />
+      </section>
+    </div>
+  )
+}
 
 function PlanView({ id, refresh }: { id: string; refresh: () => void }) {
   const detail = useApi<Run>('allocation-runs/' + id)
   const [saved, setSaved] = useState<Run>()
   const r = saved ?? detail.data
-  if (!r) return <State q={detail} />
+  if (!r)
+    return (
+      <>
+        <State q={detail} />
+        {detail.loading && <Skeleton rows={8} h={22} />}
+      </>
+    )
   return (
     <>
       <State q={detail} />
@@ -733,6 +827,54 @@ function PlanView({ id, refresh }: { id: string; refresh: () => void }) {
             No usable solution. Reported totals below do not represent a feasible allocation.
           </p>
         )}
+        <div className="plan-hero">
+          {usable(r) ? (
+            <Ring
+              value={r.total_allocated_kits}
+              max={Math.max(1, r.total_verified_demand_kits)}
+              size={196}
+              stroke={14}
+              tone={r.unmet_demand_kits > 0 ? 'warn' : 'signal'}
+              label={`${r.total_allocated_kits} of ${r.total_verified_demand_kits} verified kits allocated`}
+            >
+              <b>{pct(r.total_demand_coverage_ratio)}</b>
+              <small>of verified demand</small>
+            </Ring>
+          ) : (
+            <div className="plan-hero-none">No feasible allocation</div>
+          )}
+          <div className="plan-hero-lead">
+            <span>Allocated</span>
+            <b>
+              <Num value={r.total_allocated_kits} />
+            </b>
+            <small>
+              of {r.total_verified_demand_kits} verified kits · {r.total_available_inventory_kits} in stock
+            </small>
+          </div>
+          <div className="plan-urg" aria-label="Coverage by urgency">
+            {(['critical', 'high', 'medium', 'low', 'unknown'] as const)
+              .filter((u) => u !== 'unknown' || r.village_coverage.some((v) => v.urgency === u))
+              .map((u) => {
+              const rows = r.village_coverage.filter((v) => v.urgency === u)
+              const dem = rows.reduce((n, v) => n + v.verified_demand_kits, 0)
+              const got = rows.reduce((n, v) => n + v.allocated_kits, 0)
+              return (
+                <div key={u} className={'plan-urg-row u-' + u}>
+                  <span>{u}</span>
+                  <Seg
+                    value={got}
+                    max={Math.max(dem, 1)}
+                    n={18}
+                    tone={u === 'critical' ? 'crit' : u === 'high' ? 'warn' : 'signal'}
+                    label={`${u}: ${got} of ${dem} kits allocated`}
+                  />
+                  <b className="mono">{dem ? got + '/' + dem : '—'}</b>
+                </div>
+              )
+            })}
+          </div>
+        </div>
         <Metrics
           items={{
             'Verified kits': r.total_verified_demand_kits,
@@ -743,11 +885,6 @@ function PlanView({ id, refresh }: { id: string; refresh: () => void }) {
             'Fairness gap': gap(r),
           }}
         />
-        {usable(r) && r.total_demand_coverage_ratio != null && (
-          <div className="plan-track" aria-hidden>
-            <span style={{ width: pct(r.total_demand_coverage_ratio) }} />
-          </div>
-        )}
         <details>
           <summary>Full solver explanation and route IDs</summary>
           <p>{r.explanation}</p>
@@ -767,6 +904,7 @@ function PlanView({ id, refresh }: { id: string; refresh: () => void }) {
           </p>
         ))}
       </section>
+      {usable(r) && <PlanPicture r={r} />}
       <nav className="plan-row plan-jump" aria-label="Plan sections">
         <a href="#trips">Transport</a>
         <a href="#certificate">Certificate</a>
@@ -789,7 +927,7 @@ function PlanView({ id, refresh }: { id: string; refresh: () => void }) {
 export function Allocation() {
   const [offset, setOffset] = useState(0)
   const history = useApi<S['AllocationRunPage']>('allocation-runs?limit=30&offset=' + offset)
-  const [selected, select] = useState(initialRun)
+  const [selected, select] = useState(initialRunParam)
   const [creating, setCreating] = useState(false)
   const rows = history.data?.data
   const id = selected || rows?.[0]?.id
@@ -855,10 +993,88 @@ export function Allocation() {
   )
 }
 
+function CompareMaps({ base, next, network }: { base: Run; next: Run; network?: Graph }) {
+  const [mode, setMode] = useState<'split' | 'overlay'>('split')
+  if (!network) return <Skeleton rows={6} h={22} />
+  const changed = next.input_snapshot.edges.filter(
+    (e) => e.status === 'closed' && base.input_snapshot.edges.find((x) => x.edge_id === e.edge_id)?.status === 'open',
+  )
+  const reopened = next.input_snapshot.edges.filter(
+    (e) => e.status === 'open' && base.input_snapshot.edges.find((x) => x.edge_id === e.edge_id)?.status === 'closed',
+  )
+  const ids = changed.map((e) => e.edge_id)
+  const name = (id: string) => network.nodes.find((n) => n.id === id)?.name.replace(/^Synthetic /, '') ?? '?'
+  return (
+    <section className="cmp-maps" aria-label="Map comparison">
+      <header className="cmp-maps-head">
+        <div className="cmp-changes">
+          <b>{changed.length}</b> road{changed.length === 1 ? '' : 's'} closed only in the comparison
+          {changed.map((e) => (
+            <span key={e.edge_id} className="cmp-road">
+              {name(e.from_node_id)} ↔ {name(e.to_node_id)}
+            </span>
+          ))}
+          {reopened.length > 0 && (
+            <>
+              {' '}
+              · <b>{reopened.length}</b> reopened
+            </>
+          )}
+        </div>
+        <div className="seg" role="group" aria-label="Comparison layout">
+          <button aria-pressed={mode === 'split'} onClick={() => setMode('split')}>
+            Side by side
+          </button>
+          <button aria-pressed={mode === 'overlay'} onClick={() => setMode('overlay')}>
+            Overlay
+          </button>
+        </div>
+      </header>
+      {mode === 'split' ? (
+        <div className="cmp-split">
+          <Atlas
+            network={network}
+            run={usable(base) ? base : null}
+            snapshotRoads
+            sync="compare"
+            className="cmp-pane"
+            overlay={<span className="cmp-tag before">Before · {short(base.id)}</span>}
+            label="Baseline plan on its own road snapshot"
+          />
+          <Atlas
+            network={network}
+            run={usable(next) ? next : null}
+            snapshotRoads
+            sync="compare"
+            highlight={ids}
+            className="cmp-pane"
+            overlay={<span className="cmp-tag after">After · {short(next.id)}</span>}
+            label="Comparison plan on its own road snapshot; roads closed only here are highlighted"
+          />
+        </div>
+      ) : (
+        <Atlas
+          network={network}
+          run={usable(next) ? next : null}
+          ghost={usable(base) ? base : null}
+          snapshotRoads
+          highlight={ids}
+          label="Baseline trips dotted, comparison trips solid. Roads closed only in the comparison are highlighted."
+        />
+      )}
+      <p className="plan-note">
+        Both maps move together. Each plan is drawn on the road statuses recorded in its own input snapshot; the
+        network is synthetic and roads are straight segments between recorded coordinates.
+      </p>
+    </section>
+  )
+}
+
 function Compare({ base, next }: { base: Run; next: Run }) {
   const response = useApi<S['AllocationComparison']>(
     `allocation-comparisons?baseline_run_id=${base.id}&revised_run_id=${next.id}`,
   )
+  const map = useApi<Graph>('road-network')
   const result = response.data
   if (!result) return <State q={response} />
   const { baseline: a, revised: b, deltas: d } = result
@@ -877,6 +1093,39 @@ function Compare({ base, next }: { base: Run; next: Run }) {
           At least one run has no usable solution. Do not interpret differences as improvements.
         </p>
       )}
+      <CompareMaps base={base} next={next} network={map.data} />
+      <div className="cmp">
+        <div className="cmp-villages" aria-label="Allocated kits per village, baseline against comparison">
+          <div className="cmp-head">
+            <span>Village</span>
+            <span>Allocated · before → after</span>
+            <span>Unmet Δ</span>
+          </div>
+          {ids.map((id) => {
+            const x = before.get(id),
+              y = after.get(id)
+            const demand = Math.max(x?.verified_demand_kits ?? 0, y?.verified_demand_kits ?? 0, 1)
+            const du = (y?.unmet_kits ?? 0) - (x?.unmet_kits ?? 0)
+            return (
+              <div className={'cmp-row' + (du > 0 ? ' worse' : du < 0 ? ' better' : '')} key={id}>
+                <span className="cmp-name">
+                  {(x?.village_name ?? y?.village_name ?? '').replace(/^Synthetic /, '')}
+                  {y && !y.reachable && <em> no open path</em>}
+                </span>
+                <span className="cmp-bars">
+                  <Bar value={x?.allocated_kits ?? 0} max={demand} tone="info" />
+                  <Bar value={y?.allocated_kits ?? 0} max={demand} tone={du > 0 ? 'crit' : 'signal'} />
+                  <small className="mono">
+                    {x?.allocated_kits ?? '—'} → {y?.allocated_kits ?? '—'} / {demand}
+                  </small>
+                </span>
+                <b className="mono">{du === 0 ? '0' : delta(du)}</b>
+              </div>
+            )
+          })}
+          <p className="plan-note">Bars are drawn against each village's verified demand. Upper bar: baseline. Lower bar: comparison.</p>
+        </div>
+      </div>
       <Grid
         titles={[
           'Measure',
@@ -1110,7 +1359,7 @@ export function Roads() {
   const stock = useApi<S['WarehousePage']>('warehouses?limit=200', true)
   const changes = useApi<S['DisruptionPage']>('disruptions?limit=200', true)
   const runs = useApi<S['AllocationRunPage']>('allocation-runs?limit=100')
-  const [baseId, setBase] = useState(initialRun)
+  const [baseId, setBase] = useState(initialRunParam)
   const older = useApi<Run>(
     baseId && runs.data && !runs.data.data.some((r) => r.id === baseId) ? 'allocation-runs/' + baseId : null,
   )
@@ -1156,6 +1405,7 @@ export function Roads() {
     <div className="plan-stack">
       <State q={map} />
       <State q={stock} />
+      {map.loading && <Skeleton rows={9} h={60} />}
       {graph && (
         <RoadForm
           graph={graph}

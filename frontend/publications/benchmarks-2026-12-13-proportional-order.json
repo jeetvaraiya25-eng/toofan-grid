@@ -1,0 +1,49 @@
+{
+  "generated_at": "2026-12-13T02:30:00Z",
+  "parent_revision": "870ece9a45be28eb4ebde6dd1b93c2836f749cc0",
+  "data_origin": "synthetic",
+  "command": "backend/.venv/bin/python reading benchmark/run_benchmarks.py _suite_case for indexes 1..50",
+  "proportional_change": "Villages are visited in descending Hamilton quota, then village id. Fleet size and caps are unchanged.",
+  "historical_file_not_overwritten": "benchmark/results/benchmarks.json",
+  "historical_proportional_allocated_kits": 897,
+  "suite_demand": 5438,
+  "solver_runtime_ms": {
+    "median": 9.0,
+    "p95_sorted_index_47": 163,
+    "max": 507,
+    "meaning": "CP-SAT time inside the 50 solves. This is not API latency."
+  },
+  "columns": ["allocated_kits", "critical_unmet", "weighted_noncritical_unmet", "fairness_shortfall", "travel_time_min"],
+  "strategies": {
+    "optimisation": [1602, 168, 7904, 1754, 4886],
+    "urgency_greedy": [1427, 228, 8211, 1867, 4861],
+    "first_come_first_served": [1420, 1019, 7113, 1896, 3623],
+    "proportional": [1183, 941, 7649, 1786, 5130]
+  },
+  "optimisation_wins_ties_losses": {
+    "urgency_greedy": {
+      "allocated_kits": [32, 18, 0],
+      "critical_unmet": [11, 39, 0],
+      "weighted_noncritical_unmet": [21, 29, 0],
+      "fairness_shortfall": [26, 24, 0],
+      "travel_time_min": [16, 14, 20]
+    },
+    "first_come_first_served": {
+      "allocated_kits": [29, 12, 9],
+      "critical_unmet": [49, 1, 0],
+      "weighted_noncritical_unmet": [13, 1, 36],
+      "fairness_shortfall": [26, 18, 6],
+      "travel_time_min": [4, 0, 46]
+    },
+    "proportional": {
+      "allocated_kits": [46, 2, 2],
+      "critical_unmet": [48, 2, 0],
+      "weighted_noncritical_unmet": [17, 1, 32],
+      "fairness_shortfall": [16, 13, 21],
+      "travel_time_min": [30, 3, 17]
+    }
+  },
+  "violations": 0,
+  "proven_optimal_scenarios": 50,
+  "limitations": "Synthetic scenarios. Optimisation does not win every kit total: first-come wins 9 and proportional wins 2. First-come uses less travel on 46 scenarios. Descending quota removed an ordering disadvantage from proportional. It did not weaken the baseline fleet. This file does not replace benchmarks.json."
+}

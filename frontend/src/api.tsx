@@ -8,17 +8,24 @@ export async function api<T>(
   key?: string,
   signal?: AbortSignal,
 ): Promise<T> {
-  const res = await fetch('/bridge/' + path, {
-    method,
-    headers: {
-      'X-Grid': 'local',
-      'Content-Type': 'application/json',
-      ...(key ? { 'Idempotency-Key': key } : {}),
-    },
-    body: JSON.stringify(body),
-    signal,
-    cache: 'no-store',
-  })
+  const send = () =>
+    fetch('/bridge/' + path, {
+      method,
+      headers: {
+        'X-Grid': 'local',
+        'Content-Type': 'application/json',
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+  let res = await send()
+  if (method === 'GET' && (res.status === 502 || res.status === 503)) {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    if (!signal?.aborted) res = await send()
+  }
   const json = await res.json()
   if (!res.ok) {
     const error = json?.error
@@ -42,6 +49,7 @@ export function useApi<T>(path: string | null, poll = false) {
   useEffect(() => {
     if (!path) return
     const ctrl = new AbortController()
+    const seen = { body: '' }
     let timer: number,
       busy = false
     async function load() {
@@ -53,7 +61,13 @@ export function useApi<T>(path: string | null, poll = false) {
       }, 8000)
       try {
         const data = await api<T>(path, 'GET', undefined, undefined, ctrl.signal)
-        if (!ctrl.signal.aborted) set({ path, data, error: '' })
+        if (!ctrl.signal.aborted) {
+          const body = JSON.stringify(data)
+          if (body !== seen.body) {
+            seen.body = body
+            set({ path, data, error: '' })
+          }
+        }
       } catch (e) {
         if (!ctrl.signal.aborted) set({ path, error: e instanceof Error ? e.message : 'Request failed' })
       } finally {
@@ -95,6 +109,6 @@ export function State({ q }: { q: { error: string; loading: boolean; refresh: ()
       {q.error} <button onClick={q.refresh}>Try again</button>
     </div>
   ) : q.loading ? (
-    <p role="status">Loading…</p>
+    <p className="query-loading" role="status">Loading…</p>
   ) : null
 }

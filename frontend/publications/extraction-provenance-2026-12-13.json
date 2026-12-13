@@ -1,0 +1,25 @@
+{
+  "generated_at": "2026-12-13T02:30:00Z",
+  "parent_revision": "870ece9a45be28eb4ebde6dd1b93c2836f749cc0",
+  "dataset": "benchmark/datasets/extraction_heldout_v3.json",
+  "dataset_size": 14,
+  "live_gemini_calls": 0,
+  "credits_purchased": false,
+  "reason": "No free-quota Gemini call was made in this remediation. The earlier extraction-heldout-v3.json 14/14 score is not reused as a raw model score.",
+  "empty_object_raw_schema_valid": false,
+  "empty_objects_rejected_before_normalisation": 14,
+  "rules_only": {
+    "method": "extract_message with no provider and no configured model",
+    "field_matches": {"kits": 12, "safety": 13, "urgency": 14, "categories": 10}
+  },
+  "postprocessed_schema_valid_payload": {
+    "method": "A schema-valid mock payload claimed 77 kits, safe, and high urgency. Deterministic grounding then read the message.",
+    "field_matches": {"kits": 14, "safety": 14, "urgency": 14, "categories": 14},
+    "this_is_not_a_raw_gemini_score": true
+  },
+  "separate_historical_files": [
+    "benchmark/results/extraction-heldout-49d1092.json",
+    "benchmark/results/extraction-heldout-v3.json"
+  ],
+  "limitations": "Do not average these files. Do not say Gemini independently produced the post-processed 14/14. Rules-only missed two kit labels and four category labels on this 14-message set."
+}

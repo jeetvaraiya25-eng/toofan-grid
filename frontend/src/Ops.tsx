@@ -1,15 +1,35 @@
-import { useMemo, useState, useRef, type FormEvent, type ReactNode } from 'react'
-import { ArrowUpRight, Minus, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
+import { useState, useRef, type FormEvent, type ReactNode } from 'react'
+import {
+  ArrowUpRight,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  FileWarning,
+  GitMerge,
+  MessageSquareText,
+  PhoneOff,
+  Route as RouteIcon,
+  ScrollText,
+  ShieldAlert,
+  TriangleAlert,
+  Truck,
+  Warehouse as WarehouseIcon,
+  RadioTower,
+  BrainCircuit,
+  Calculator,
+  Database,
+  CalendarDays,
+} from 'lucide-react'
 import { useApi, type S, State, api } from './api'
+import { Atlas, type Pick as MapPick } from './console/Atlas'
+import { Bar, Capsules, HeadExtra, Num, Seg, Skeleton, useSummary } from './console/ui'
+import { param, setParams } from './console/router'
 import './ops.css'
 
 type Village = S['VillageSummary']
 type ReportRow = S['ExtractedReport']
-type Edge = S['RoadEdge']
-type NodeRow = S['RoadNode']
 const human = (s: string) => s.replaceAll('_', ' ')
-const short = (name: string) => name.replace(/^Synthetic /, '')
-const routeParam = (key: string) => new URLSearchParams(window.location.search).get(key)
+const routeParam = param
 const date = (v: string | null) =>
   v
     ? new Date(v).toLocaleString('en-GB', {
@@ -23,9 +43,9 @@ const date = (v: string | null) =>
       }) + ' IST'
     : 'No time recorded'
 const urgent = ['unknown', 'low', 'medium', 'high', 'critical'] as const
-function Badge({ value }: { value: string }) {
+function Badge({ value, kind }: { value: string; kind?: string }) {
   return (
-    <span className="tag ops-status" data-value={value}>
+    <span className="tag ops-status" data-value={value} data-kind={kind}>
       {human(value)}
     </span>
   )
@@ -40,8 +60,8 @@ function Pager({ page, set }: { page: S['PageMeta']; set: (offset: number) => vo
       <button disabled={!page.offset} onClick={() => set(Math.max(0, page.offset - page.limit))}>
         Previous
       </button>
-      {page.total ? Math.min(page.offset + 1, page.total) : 0}–
-      {Math.min(page.offset + page.limit, page.total)} of {page.total}
+      {page.total ? Math.min(page.offset + 1, page.total) : 0}–{Math.min(page.offset + page.limit, page.total)} of{' '}
+      {page.total}
       <button disabled={page.offset + page.limit >= page.total} onClick={() => set(page.offset + page.limit)}>
         Next
       </button>
@@ -75,288 +95,31 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
 }
 
 // Local equirectangular projection. Greedy label placement avoids covering adjacent nodes.
-function atlas(nodes: NodeRow[], edges: Edge[]) {
-  if (!nodes.length) return []
-  const lat = nodes.map((n) => n.latitude),
-    lon = nodes.map((n) => n.longitude)
-  const y0 = (Math.max(...lat) + Math.min(...lat)) / 2,
-    x0 = (Math.max(...lon) + Math.min(...lon)) / 2
-  const correction = Math.cos((y0 * Math.PI) / 180)
-  const scale = Math.min(
-    460 / Math.max(0.001, (Math.max(...lon) - Math.min(...lon)) * correction),
-    382 / Math.max(0.001, Math.max(...lat) - Math.min(...lat)),
-  )
-  const points = nodes.map((n) => ({
-    ...n,
-    x: 360 + (n.longitude - x0) * correction * scale,
-    y: 228 - (n.latitude - y0) * scale,
-  }))
-  // Prefer labels on the side with fewer road crossings.
-  const indexed = new Map(points.map((p) => [p.id, p]))
-  const segments = edges.flatMap((e) => {
-    const a = indexed.get(e.from_node_id),
-      b = indexed.get(e.to_node_id)
-    return a && b ? [{ a, b }] : []
-  })
-  const taken = points.map((p) => ({ x: p.x, y: p.y, w: 10 }))
-  return points.map((p) => {
-    const label = short(p.name),
-      w = label.length * 3.75 + 4
-    const options = [0, -18, 18, -36, 36, -54, 54].flatMap((d) =>
-      [1, -1].map((side) => ({ x: p.x + side * (w + 11), y: p.y + d, w })),
-    )
-    const clear = options.filter(
-      (b) =>
-        b.x - b.w > 4 &&
-        b.x + b.w < 716 &&
-        b.y > 12 &&
-        b.y < 444 &&
-        !taken.some((a) => Math.abs(b.x - a.x) < b.w + a.w && Math.abs(b.y - a.y) < 19),
-    )
-    function penalty(box: (typeof clear)[number]) {
-      let cost = Math.abs(box.y - p.y)
-      for (const { a, b } of segments) {
-        const start = Math.min(a.y, b.y),
-          end = Math.max(a.y, b.y)
-        if (start > box.y + 8 || end < box.y - 8) continue
-        if (start === end) {
-          if (Math.max(a.x, b.x) >= box.x - box.w && Math.min(a.x, b.x) <= box.x + box.w) cost += 28
-        } else {
-          const x = a.x + ((b.x - a.x) * (Math.max(start, Math.min(end, box.y)) - a.y)) / (b.y - a.y)
-          if (Math.abs(x - box.x) < box.w + 3) cost += 28
-        }
-      }
-      return cost
-    }
-    const pos = clear.sort((a, b) => penalty(a) - penalty(b))[0]
-    if (pos) taken.push(pos)
-    return { ...p, pos, label }
-  })
-}
 type NetworkProps = {
   network: S['RoadNetwork']
   selected?: string
   onSelect?: (id: string) => void
   onWarehouse?: (id: string) => void
   villages?: Village[]
+  run?: S['AllocationRun'] | null
+  ghost?: S['AllocationRun'] | null
 }
-export function Network({
-  network: { nodes, edges },
-  selected,
-  onSelect,
-  onWarehouse,
-  villages,
-}: NetworkProps) {
-  const [pickState, savePick] = useState<{ id: string | null; selected?: string }>({ id: null })
-  const focus = pickState.selected === selected ? pickState.id : null
-  const setFocus = (id: string | null) => savePick({ id, selected })
-  const [zoom, setZoom] = useState(1)
-  const [hover, setHover] = useState<string | null>(null)
-  const sheet = useRef<HTMLDivElement>(null)
-  const points = useMemo(() => atlas(nodes, edges), [nodes, edges])
-  if (!nodes.length) return <Empty>No road nodes available. Road access is unknown.</Empty>
-  const lookup = new Map(points.map((p) => [p.id, p]))
-  const label = (e: Edge) =>
-    (lookup.get(e.from_node_id)?.label ?? 'Unknown') +
-    (e.bidirectional ? ' ↔ ' : ' → ') +
-    (lookup.get(e.to_node_id)?.label ?? 'Unknown')
-  const active = hover ?? focus ?? selected
-  const node = lookup.get(active ?? '')
-  const edge = edges.find((e) => e.id === active)
-  const village = villages?.find((v) => v.id === node?.village_id)
-  function pick(id: string) {
-    if (lookup.has(id)) {
-      setFocus(id)
-      const wh = lookup.get(id)?.warehouse_id
-      if (wh) onWarehouse?.(wh)
-    } else {
-      setFocus(onSelect ? null : id)
-      onSelect?.(id)
-    }
-  }
-  const interaction = (id: string, description: string) => ({
-    tabIndex: 0,
-    role: 'button',
-    'aria-label': description,
-    onMouseEnter: () => setHover(id),
-    onMouseLeave: () => setHover(null),
-    onFocus: () => setHover(id),
-    onBlur: () => setHover(null),
-    onClick: () => {
-      setHover(null)
-      pick(id)
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (['Enter', ' '].includes(e.key)) {
-        e.preventDefault()
-        pick(id)
-      }
-    },
-  })
+/** The shared map. Kept under its earlier name so planning pages keep their integration. */
+export function Network({ network, selected, onSelect, onWarehouse, villages, run, ghost }: NetworkProps) {
   return (
-    <div className="ops-map">
-      <div className="ops-row ops-key">
-        <span>● Village</span>
-        <span>◆ Warehouse</span>
-        <span>+ Junction</span>
-        <span>━ Open</span>
-        <span>┄ Closed</span>
-        <div>
-          <button aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}>
-            <Minus size={16} />
-          </button>
-          <button
-            aria-label="Reset view"
-            onClick={() => {
-              setZoom(1)
-              sheet.current?.scrollTo(0, 0)
-            }}
-          >
-            <RotateCcw size={15} />
-          </button>
-          <button aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>
-            <Plus size={16} />
-          </button>
-        </div>
-      </div>
-      <small className="ops-pan">Scroll across the map to see all connections.</small>
-      <div className="ops-sheet" ref={sheet} tabIndex={0} aria-label="Scrollable road network">
-        <svg
-          viewBox="0 0 720 456"
-          width={zoom * 100 + '%'}
-          style={{ minWidth: zoom * 590, maxWidth: zoom * 850, marginInline: 'auto' }}
-          aria-label="Road network projected from node coordinates, north up"
-        >
-          <g className="ops-compass" transform="translate(35 45)">
-            <path d="M0 -16 L7 6 L0 2 L-7 6Z" />
-            <text y="23">N</text>
-          </g>
-          {edges.map((e) => {
-            const a = lookup.get(e.from_node_id),
-              b = lookup.get(e.to_node_id)
-            if (!a || !b) return null
-            const d = 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y
-            return (
-              <g
-                key={e.id}
-                {...interaction(e.id, label(e) + ' · ' + e.status)}
-                className={'ops-road ' + e.status + (e.id === active ? ' chosen' : '')}
-              >
-                <title>
-                  {label(e)} · {e.status} · {e.travel_time_min} min
-                </title>
-                <path d={d} stroke="transparent" strokeWidth={14} />
-                <path d={d} className="ops-track" />
-              </g>
-            )
-          })}
-          {points.map((p) => (
-            <g
-              key={p.id}
-              {...interaction(p.id, p.name + ' · ' + p.kind)}
-              className={'ops-point ' + p.kind + (p.id === active ? ' chosen' : '')}
-            >
-              <title>{p.name}</title>
-              <circle cx={p.x} cy={p.y} r={11} fill="currentColor" opacity=".16" />
-              <g transform={'translate(' + p.x + ' ' + p.y + ')'}>
-                {p.kind === 'warehouse' ? (
-                  <path d="M0 -8L8 0L0 8L-8 0Z" />
-                ) : p.kind === 'junction' ? (
-                  <path d="M-7 -2H-2V-7H2V-2H7V2H2V7H-2V2H-7Z" />
-                ) : (
-                  <circle r="5" />
-                )}
-              </g>
-              {p.pos && (
-                <>
-                  {p.pos.y !== p.y && (
-                    <line
-                      x1={p.x}
-                      y1={p.y}
-                      x2={p.pos.x + (p.pos.x > p.x ? -1 : 1) * p.pos.w}
-                      y2={p.pos.y}
-                      stroke="currentColor"
-                      opacity=".65"
-                    />
-                  )}
-                  <text x={p.pos.x} y={p.pos.y + 4}>
-                    {p.label}
-                  </text>
-                </>
-              )}
-            </g>
-          ))}
-        </svg>
-      </div>
-      <div className="ops-row ops-inspect" role="status">
-        {node ? (
-          <>
-            {node.village_id ? (
-              <VillageLink v={{ id: node.village_id, name: node.name }} />
-            ) : (
-              <strong>{node.name}</strong>
-            )}
-            <Badge value={node.kind} /> {node.latitude}°, {node.longitude}°{' '}
-            {village && (
-              <>
-                <Badge value={village.contact_status} />
-                {village.verified_kit_demand} verified kits ·{' '}
-                {village.reachable ? 'Reachable' : 'Unreachable'}
-              </>
-            )}
-          </>
-        ) : edge ? (
-          <>
-            <strong>{label(edge)}</strong>
-            <Badge value={edge.status} />
-            {edge.distance_km} km · {edge.travel_time_min} min
-          </>
-        ) : (
-          <>Select a place or road to inspect it. Lines show connections only.</>
-        )}
-      </div>
-      <details>
-        <summary>
-          Network tables · {nodes.length} nodes / {edges.length} roads
-        </summary>
-        <Table headers={['Location', 'Kind', 'Latitude', 'Longitude']}>
-          {nodes.map((n) => (
-            <tr key={n.id}>
-              <td>
-                {n.village_id ? (
-                  <VillageLink v={{ id: n.village_id, name: n.name }} />
-                ) : n.warehouse_id && onWarehouse ? (
-                  <button onClick={() => pick(n.id)}>{n.name}</button>
-                ) : (
-                  n.name
-                )}
-              </td>
-              <td>{n.kind}</td>
-              <td>{n.latitude}</td>
-              <td>{n.longitude}</td>
-            </tr>
-          ))}
-        </Table>
-        {!edges.length ? (
-          <Empty>No roads recorded</Empty>
-        ) : (
-          <Table headers={['Connection', 'Status', 'Km', 'Minutes']}>
-            {edges.map((e) => (
-              <tr key={e.id}>
-                <td>
-                  <button onClick={() => pick(e.id)}>{label(e)}</button>
-                </td>
-                <td>
-                  <Badge value={e.status} />
-                </td>
-                <td>{e.distance_km}</td>
-                <td>{e.travel_time_min}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </details>
-    </div>
+    <Atlas
+      network={network}
+      villages={villages}
+      selected={selected}
+      run={run}
+      ghost={ghost}
+      inspector
+      tables
+      onPick={(p: MapPick) => {
+        if (p.kind === 'edge') onSelect?.(p.id)
+        else if (p.node.warehouse_id) onWarehouse?.(p.node.warehouse_id)
+      }}
+    />
   )
 }
 function Stats({ items }: { items: [string, ReactNode][] }) {
@@ -365,7 +128,7 @@ function Stats({ items }: { items: [string, ReactNode][] }) {
       {items.map(([label, x]) => (
         <div key={label}>
           <span>{label}</span>
-          <strong>{x}</strong>
+          <strong>{typeof x === 'number' ? <Num value={x} /> : x}</strong>
         </div>
       ))}
     </div>
@@ -374,10 +137,13 @@ function Stats({ items }: { items: [string, ReactNode][] }) {
 function PlanCard({ run, id }: { run: S['AllocationRun']; id?: string }) {
   const row = run.village_coverage.find((v) => v.village_id === id)
   const feasible = ['optimal', 'feasible'].includes(run.solver_status)
+  const critical = run.village_coverage.reduce((s, v) => s + (v.urgency === 'critical' ? v.unmet_kits : 0), 0)
+  const allocated = row?.allocated_kits ?? run.total_allocated_kits
+  const demand = row?.verified_demand_kits ?? run.total_verified_demand_kits
   return (
     <div className="ops-plan">
       <div className="ops-row">
-        <a className="ops-link" href={'/allocation?run=' + run.id}>
+        <a className="ops-link mono" href={'/allocation?run=' + run.id}>
           Plan {run.id.slice(-8)} ↗
         </a>
         <Badge value={run.mode} />
@@ -390,59 +156,165 @@ function PlanCard({ run, id }: { run: S['AllocationRun']; id?: string }) {
       ) : id && !row ? (
         <p>Village absent from coverage.</p>
       ) : (
-        <Stats
-          items={[
-            ['Allocated kits', row?.allocated_kits ?? run.total_allocated_kits],
-            ['Unmet kits', row?.unmet_kits ?? run.unmet_demand_kits],
-            [
-              'Fairness gap · kits',
-              row?.fairness_shortfall_kits ??
-                run.village_coverage.reduce((sum, v) => sum + v.fairness_shortfall_kits, 0),
-            ],
-          ]}
-        />
+        <>
+          <div className="plan-gauge">
+            <div>
+              <b>
+                <Num value={allocated} />
+              </b>
+              <span>/ {demand} kits allocated</span>
+            </div>
+            <Bar value={allocated} max={demand} label={allocated + ' of ' + demand + ' kits allocated'} />
+          </div>
+          <Stats
+            items={[
+              ['Unmet kits', row?.unmet_kits ?? run.unmet_demand_kits],
+              ...(!id ? ([['Critical unmet', critical]] as [string, ReactNode][]) : []),
+              [
+                'Fairness gap · kits',
+                row?.fairness_shortfall_kits ??
+                  run.village_coverage.reduce((sum, v) => sum + v.fairness_shortfall_kits, 0),
+              ],
+              ...(!id ? ([['Solve', run.solver_runtime_ms + ' ms']] as [string, ReactNode][]) : []),
+            ]}
+          />
+        </>
       )}
       <small>Snapshot · {date(run.created_at)}. Approval does not dispatch vehicles.</small>
     </div>
   )
 }
+const family = (t: string) =>
+  t.startsWith('message')
+    ? 'msg'
+    : t.startsWith('extraction')
+      ? 'ext'
+      : t.startsWith('report') || t.startsWith('duplicate')
+        ? 'rev'
+        : t.startsWith('road')
+          ? 'road'
+          : t.startsWith('allocation')
+            ? 'plan'
+            : 'res'
+const familyIcon = {
+  msg: MessageSquareText,
+  ext: ScrollText,
+  rev: CircleCheck,
+  road: RouteIcon,
+  plan: Truck,
+  res: WarehouseIcon,
+}
+const dayOf = (v: string) =>
+  new Date(v).toLocaleDateString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+const clock = (v: string) =>
+  new Date(v).toLocaleTimeString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+const UUID = /([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+/** Shows the first 8 hex digits of each UUID; the full ID stays in the tooltip and accessible name. */
+function ShortIds({ text }: { text: string }) {
+  const out: ReactNode[] = []
+  let at = 0
+  for (const m of text.matchAll(UUID)) {
+    out.push(text.slice(at, m.index))
+    out.push(
+      <abbr key={m.index} className="uid mono" title={m[0]} aria-label={m[0]}>
+        {m[1]}…
+      </abbr>,
+    )
+    at = m.index + m[0].length
+  }
+  out.push(text.slice(at))
+  return <>{out}</>
+}
 function EventRows({ rows, compact = false }: { rows: S['AuditEvent'][]; compact?: boolean }) {
   if (!rows.length) return <Empty>No events match this view.</Empty>
+  let last = ''
   return (
-    <div className="ops-events">
-      {rows.map((a) => (
-        <div key={a.id}>
-          <div>
-            <strong>{human(a.event_type)}</strong>
-            <small>{date(a.created_at)}</small>
-          </div>
-          <div>
-            {a.summary}
-            <small>Actor label · {a.actor_label}</small>
-          </div>
-          {a.allocation_run_id ? (
-            <a className="ops-link" href={'/allocation?run=' + a.allocation_run_id}>
-              Plan {a.allocation_run_id.slice(-8)} ↗
-            </a>
-          ) : (
-            !compact && (
-              <small>
-                {human(a.entity_type)} · {a.entity_id.slice(-8)}
-              </small>
-            )
-          )}
-        </div>
-      ))}
-    </div>
+    <ol className={'ops-events' + (compact ? ' compact' : '')}>
+      {rows.map((a) => {
+        const day = dayOf(a.created_at)
+        const head = !compact && day !== last
+        last = day
+        const f = family(a.event_type)
+        const Icon = familyIcon[f]
+        return (
+          <li
+            key={a.id}
+            className={
+              'ev-' +
+              f +
+              (a.event_type.endsWith('rejected') ||
+              a.event_type === 'road_closed' ||
+              a.event_type === 'extraction_failed'
+                ? ' neg'
+                : '')
+            }
+          >
+            {head && (
+              <div className="ev-day" role="heading" aria-level={3}>
+                <CalendarDays size={13} aria-hidden />
+                <span>{day}</span>
+                <small>IST</small>
+              </div>
+            )}
+            <div className="ev-row">
+              <span className="ev-dot" aria-hidden>
+                <Icon size={13} />
+              </span>
+              <div className="ev-body">
+                <div className="ev-title">
+                  <strong>{human(a.event_type)}</strong>
+                  <time className="mono" dateTime={a.created_at} title={date(a.created_at)}>
+                    {compact ? date(a.created_at).replace(/ \d{4},/, ',') : clock(a.created_at)}
+                  </time>
+                </div>
+                <p>
+                  <ShortIds text={a.summary} />
+                </p>
+                <small>
+                  Actor label · {a.actor_label}
+                  {!compact && (
+                    <>
+                      {' · '}
+                      {human(a.entity_type)} <span className="mono">{a.entity_id.slice(-8)}</span>
+                    </>
+                  )}
+                </small>
+                {a.allocation_run_id && (
+                  <a
+                    className="ops-link mono"
+                    href={'/allocation?run=' + a.allocation_run_id}
+                    title={'Allocation run ' + a.allocation_run_id}
+                  >
+                    Plan {a.allocation_run_id.slice(-8)} ↗
+                  </a>
+                )}
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
 export function Overview() {
-  const summary = useApi<S['DashboardSummary']>('dashboard/summary', true)
+  const summary = useSummary()
   const d = summary.data
   return (
     <div className="ops">
       <State q={summary} />
+      {!d && summary.loading && <Skeleton rows={8} h={22} />}
       {d &&
         (d.disaster_event ? (
           <Active key={d.disaster_event.id} d={d} />
@@ -452,13 +324,24 @@ export function Overview() {
     </div>
   )
 }
+
+type Attention = {
+  key: string
+  tone: 'crit' | 'warn' | 'info'
+  n: number | null
+  label: string
+  note: string
+  href: string
+  icon: typeof CircleAlert
+}
 function Active({ d }: { d: S['DashboardSummary'] }) {
   const graph = useApi<S['RoadNetwork']>('road-network', true)
   const waiting = useApi<S['VerificationQueue']>('verification-queue?limit=1', true)
   const facilities = useApi<S['DashboardResources']>('dashboard/resources', true)
+  const depots = useApi<S['WarehousePage']>('warehouses?limit=200', true)
   const places = useApi<S['VillagePage']>('villages?limit=200', true)
   const stats = useApi<S['VillageStatistics']>('dashboard/village-statistics', true)
-  const activity = useApi<S['AuditPage']>('dashboard/activity?limit=4', true)
+  const activity = useApi<S['AuditPage']>('dashboard/activity?limit=6', true)
   const integrations = useApi<S['IntegrationList']>('integrations')
   const latest = useApi<S['AllocationRunPage']>('allocation-runs?limit=1', true)
   const approved = useApi<S['AllocationRun']>(
@@ -467,112 +350,572 @@ function Active({ d }: { d: S['DashboardSummary'] }) {
       : null,
     true,
   )
+  const [pick, setPick] = useState<string | null>(null)
+  const run = latest.data?.data[0]
+  const villages = places.data?.data
+  const closed = graph.data?.edges.filter((e) => e.status === 'closed') ?? []
+  const cutOff = villages?.filter((v) => !v.reachable && v.verified_kit_demand > 0) ?? []
+  const movable = depots.data?.data.reduce(
+    (n, w) => n + Math.min(w.inventory_kits, w.vehicle_count * w.vehicle_capacity_kits),
+    0,
+  )
+  const fleet = facilities.data?.vehicle_capacity_kits_total
+  const items: Attention[] = [
+    {
+      key: 'review',
+      tone: 'warn',
+      n: d.reports_needs_review,
+      label: 'Reports awaiting human review',
+      note: 'Only verified reports become demand',
+      href: '/verification',
+      icon: CircleDashed,
+    },
+    {
+      key: 'failed',
+      tone: 'crit',
+      n: d.reports_extraction_failed,
+      label: 'Failed extractions',
+      note: 'Read the SMS and enter fields manually',
+      href: '/verification?status=extraction_failed',
+      icon: FileWarning,
+    },
+    {
+      key: 'dup',
+      tone: 'warn',
+      n: d.duplicate_candidates_open,
+      label: 'Possible duplicates',
+      note: 'Equal quantities alone do not establish a match',
+      href: '/verification?tab=duplicates',
+      icon: GitMerge,
+    },
+    {
+      key: 'contact',
+      tone: 'warn',
+      n: waiting.data?.page.total ?? null,
+      label: 'Villages to contact · incl. stale',
+      note: 'Silence calls for a contact check. It adds no demand.',
+      href: '/verification?tab=contacts',
+      icon: PhoneOff,
+    },
+    {
+      key: 'roads',
+      tone: 'crit',
+      n: graph.data ? closed.length : null,
+      label: 'Closed roads',
+      note: 'Closed roads are removed from routing',
+      href: '/roads',
+      icon: RouteIcon,
+    },
+    {
+      key: 'cut',
+      tone: 'crit',
+      n: villages ? cutOff.length : null,
+      label: 'Villages with demand and no open path',
+      note: cutOff.map((v) => v.name.replace(/^Synthetic /, '')).join(', ') || 'Every village with demand has a path',
+      href: '/villages',
+      icon: ShieldAlert,
+    },
+  ]
+  if (latest.data && !run)
+    items.push({
+      key: 'norun',
+      tone: 'info',
+      n: null,
+      label: 'No allocation run yet',
+      note: 'Generate a recommendation from verified demand',
+      href: '/allocation',
+      icon: Truck,
+    })
+  if (run?.approval_status === 'proposed' && run.mode === 'operational')
+    items.push({
+      key: 'decide',
+      tone: 'info',
+      n: 1,
+      label: 'Recommendation awaiting decision',
+      note: 'Approval adopts a plan. It does not dispatch.',
+      href: '/allocation?run=' + run.id + '#decision',
+      icon: Truck,
+    })
+  if (run?.live_inputs_changed)
+    items.push({
+      key: 'stale',
+      tone: 'warn',
+      n: null,
+      label: 'Inputs changed since latest solve',
+      note: 'Generate a new run to use current inputs',
+      href: '/allocation',
+      icon: TriangleAlert,
+    })
+  const rank = { crit: 0, warn: 1, info: 2 }
+  const open = items.filter((i) => i.n === null || i.n > 0).sort((a, b) => rank[a.tone] - rank[b.tone])
+  const clear = items.filter((i) => i.n === 0)
+  const picked = graph.data?.nodes.find((n) => n.id === pick)
+  const pv = villages?.find((v) => v.id === picked?.village_id)
+  const pw = depots.data?.data.find((w) => w.id === picked?.warehouse_id)
+  const pc = run?.village_coverage.find((v) => v.village_id === picked?.village_id)
+  const scale = Math.max(d.verified_kit_demand, d.available_kits, fleet ?? 0, 1)
+  const okRun = run && ['optimal', 'feasible'].includes(run.solver_status) ? run : null
+  const critical = okRun?.village_coverage.reduce((n, v) => n + (v.urgency === 'critical' ? v.unmet_kits : 0), 0)
+  const fairness = okRun?.village_coverage.reduce((n, v) => n + v.fairness_shortfall_kits, 0)
+  const needy = (villages ?? [])
+    .filter((v) => v.verified_kit_demand > 0 || v.reported_kit_demand > 0)
+    .sort((x, y) => y.verified_kit_demand - x.verified_kit_demand)
+  const biggest = needy[0]
   return (
-    <>
-      <div className="ops-row">
-        <Badge value={d.disaster_event!.data_origin} />
-        <strong>{d.disaster_event!.name}</strong>
-        <small>Snapshot · {date(d.generated_at)}</small>
-      </div>
-      <Stats
-        items={[
-          ['Verified demand · kits', d.verified_kit_demand],
-          ['Stock · kits', d.available_kits],
-          ['Available vehicles', d.available_vehicles],
-          ['Fleet capacity · kits', facilities.data?.vehicle_capacity_kits_total ?? '—'],
-          ['Messages received', d.messages_received],
-        ]}
-      />
+    <div className="ov">
+      {stats.data && (
+        <HeadExtra>
+          <span className="oh-metric">
+            <b>
+              {stats.data.verified_need_village_count}/{stats.data.village_count}
+            </b>{' '}
+            villages with verified needs
+          </span>
+        </HeadExtra>
+      )}
       <State q={facilities} />
-      <div className="ops-layout">
-        <div className="panel">
-          <div className="ops-row">
-            <h2>Road access</h2>
-            <a className="ops-link" href="/roads">
-              Disruptions ↗
+      <div className="ov-grid">
+        <section className="ov-demand metal spot" aria-label="Demand and supply">
+          <div className="card-h">
+            <h2>Verified demand</h2>
+            <a className="orb sm" href="/villages" aria-label="Open villages">
+              ↗
             </a>
           </div>
+          <div className="hero-num">
+            <Num value={d.verified_kit_demand} />
+            <small>kits</small>
+          </div>
+          <p className="muted">Relief kits requested in reports a person has verified.</p>
+          <div className="demand-key" aria-hidden>
+            <i /> Verified demand ({d.verified_kit_demand} kits) — the line on each bar
+          </div>
+          <div className="seg-rows">
+            {(
+              [
+                [
+                  'Stock',
+                  d.available_kits,
+                  'signal',
+                  'Kits held across ' + (facilities.data?.warehouse_count ?? '—') + ' warehouses',
+                ],
+                [
+                  'Fleet capacity',
+                  fleet,
+                  'info',
+                  'Kits ' + d.available_vehicles + ' vehicles can carry in one trip each',
+                ],
+                [
+                  'Ready to move',
+                  movable,
+                  'warn',
+                  'Kits that can leave now: at each warehouse, the smaller of its stock and its fleet capacity',
+                ],
+              ] as const
+            ).map(([label, v, tone, note]) => (
+              <div className="seg-row" key={label}>
+                <div className="seg-row-h">
+                  <span>{label}</span>
+                  <b>
+                    <Num value={v ?? null} />
+                  </b>
+                </div>
+                <Seg
+                  value={v ?? 0}
+                  max={scale}
+                  tone={tone}
+                  mark={d.verified_kit_demand}
+                  markLabel={'Verified demand · ' + d.verified_kit_demand + ' kits'}
+                  label={`${label}: ${v ?? 'unknown'} kits; verified demand ${d.verified_kit_demand}`}
+                />
+                <small>{note}</small>
+              </div>
+            ))}
+          </div>
+          <div className="ov-msgs">
+            <span>Messages received</span>
+            <b>
+              <Num value={d.messages_received} />
+            </b>
+          </div>
+        </section>
+
+        <section className="ov-map" aria-label="Operational map">
           <State q={graph} />
           <State q={places} />
-          {graph.data && <Network network={graph.data} villages={places.data?.data} />}
-          <State q={stats} />
-          {stats.data && (
-            <p>
-              {stats.data.village_count} villages · {stats.data.verified_need_village_count} with verified
-              needs · {stats.data.verified_no_need_village_count} verified without needs
-            </p>
+          {graph.data ? (
+            <Atlas
+              className="fill"
+              network={graph.data}
+              villages={villages}
+              run={okRun}
+              selected={pick}
+              onPick={(p) => setPick(p.kind === 'node' ? p.id : null)}
+              onClear={() => setPick(null)}
+              popup={
+                picked && (
+                  <div className="cc-pick">
+                    <div className="mp-kind">
+                      {picked.kind === 'warehouse'
+                        ? 'Warehouse'
+                        : picked.kind === 'junction'
+                          ? 'Road junction'
+                          : 'Village'}{' '}
+                      · synthetic
+                    </div>
+                    <b className="mp-title">{picked.name.replace(/^Synthetic /, '')}</b>
+                    {pv && (
+                      <>
+                        <div className="ops-row">
+                          <Badge value={pv.contact_status} />
+                          <Badge value={pv.reachable ? 'reachable' : 'unreachable'} />
+                        </div>
+                        <dl className="pick-dl">
+                          <dt>Verified demand</dt>
+                          <dd>{pv.verified_kit_demand} kits</dd>
+                          <dt>Reported</dt>
+                          <dd>{pv.reported_kit_demand} kits</dd>
+                          {pc && (
+                            <>
+                              <dt>Planned allocation</dt>
+                              <dd>
+                                {pc.allocated_kits} kits <small>plan, not delivered</small>
+                              </dd>
+                              <dt>Unmet in plan</dt>
+                              <dd className={pc.unmet_kits ? 'warn' : ''}>{pc.unmet_kits} kits</dd>
+                            </>
+                          )}
+                          <dt>Other needs</dt>
+                          <dd>{pv.open_need_categories.join(', ') || 'None listed'}</dd>
+                        </dl>
+                        {pv.contact_status === 'verification_required' && (
+                          <p>No verified contact. Silence adds no demand.</p>
+                        )}
+                        <a className="ops-link" href={'/villages?id=' + pv.id}>
+                          Village record ↗
+                        </a>
+                      </>
+                    )}
+                    {pw && (
+                      <dl className="pick-dl">
+                        <dt>Stock</dt>
+                        <dd>{pw.inventory_kits} kits</dd>
+                        <dt>Fleet</dt>
+                        <dd>
+                          {pw.vehicle_count} × {pw.vehicle_capacity_kits} kits
+                        </dd>
+                        <dt>Can leave</dt>
+                        <dd>≤ {Math.min(pw.inventory_kits, pw.vehicle_count * pw.vehicle_capacity_kits)} kits</dd>
+                      </dl>
+                    )}
+                    {!pv && !pw && <p>Road junction. Routing passes through it.</p>}
+                  </div>
+                )
+              }
+            />
+          ) : (
+            <Skeleton rows={10} h={24} />
           )}
-        </div>
-        <div className="ops-stack">
-          <div className="panel">
-            <h2>Review desk</h2>
-            <a className="ops-list" href="/verification">
-              Reports to review <strong>{d.reports_needs_review}</strong>
-            </a>
-            <a className="ops-list" href="/verification?status=extraction_failed">
-              Failed extractions <strong>{d.reports_extraction_failed}</strong>
-            </a>
-            <a className="ops-list" href="/verification?tab=duplicates">
-              Possible duplicates <strong>{d.duplicate_candidates_open}</strong>
-            </a>
-            <a className="ops-list" href="/verification?tab=contacts">
-              Check contact · incl. stale <strong>{waiting.data?.page.total ?? '—'}</strong>
-            </a>
-            <State q={waiting} />
-            <p>Silence calls for a contact check. It adds no demand.</p>
+        </section>
+
+        <aside className="ov-attn metal" aria-label="Needs attention">
+          <div className="card-h">
+            <h2>Needs attention</h2>
+            <span className="count-chip">{open.length}</span>
           </div>
-          <div className="panel">
+          <ul className="attn">
+            {open.map((i) => (
+              <li key={i.key} className={'attn-item ' + i.tone}>
+                <a href={i.href}>
+                  <span className="attn-ico">
+                    <i.icon size={16} />
+                  </span>
+                  <span className="attn-text">
+                    <b>{i.label}</b>
+                    <small>{i.note}</small>
+                  </span>
+                  {i.n !== null && (
+                    <strong>
+                      <Num value={i.n} />
+                    </strong>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+          {clear.length > 0 && (
+            <div className="attn-clear">
+              <CircleCheck size={14} /> Clear: {clear.map((i) => i.label.toLowerCase()).join(' · ')}
+            </div>
+          )}
+          <State q={waiting} />
+        </aside>
+
+        <section className={'ov-solve' + (okRun ? ' lit' : ' metal')} aria-label="Latest solve">
+          <div className="card-h">
             <h2>Latest solve</h2>
-            <State q={latest} />
-            {latest.data &&
-              (latest.data.data[0] ? (
-                <PlanCard run={latest.data.data[0]} />
-              ) : (
-                <Empty>No allocation runs yet.</Empty>
-              ))}
-            {!d.latest_allocation_run_id ? (
-              <p>No approved operational plan.</p>
-            ) : (
-              d.latest_allocation_run_id !== latest.data?.data[0]?.id && (
-                <>
-                  <h3>Last approved operational plan</h3>
-                  <State q={approved} />
-                  {approved.data && <PlanCard run={approved.data} />}
-                </>
-              )
-            )}
-            <a className="ops-link" href="/allocation">
-              Allocation workspace ↗
+            <a
+              className="orb sm"
+              href={run ? '/allocation?run=' + run.id : '/allocation'}
+              aria-label="Open allocation workspace"
+            >
+              ↗
             </a>
           </div>
-        </div>
-      </div>
-      <div className="ops-layout">
-        <section className="panel">
-          <h2>Recent decisions & activity</h2>
-          <State q={activity} />
-          {activity.data && <EventRows rows={activity.data.data} compact />}
-          <a className="ops-link" href="/audit">
-            Full audit trail ↗
-          </a>
-        </section>
-        <section className="panel">
-          <h2>Service availability</h2>
-          <State q={integrations} />
-          {integrations.data?.data.map((i) => (
-            <details key={i.name}>
-              <summary>
-                {human(i.name)} <Badge value={i.state} />
-              </summary>
-              <p>{i.detail}</p>
-            </details>
-          ))}
-          {integrations.data && !integrations.data.data.length && (
-            <Empty>No integration status available.</Empty>
+          <State q={latest} />
+          {latest.data && !run && <Empty>No allocation runs yet.</Empty>}
+          {run && (
+            <>
+              <div className="ops-row">
+                <a className="ops-link mono" href={'/allocation?run=' + run.id}>
+                  Plan {run.id.slice(-8)}
+                </a>
+                <Badge value={run.mode} />
+                <Badge value={run.approval_status} />
+                <Badge value={run.solver_status} />
+              </div>
+              {okRun ? (
+                <>
+                  <div className="solve-big">
+                    <b>
+                      <Num value={okRun.total_allocated_kits} />
+                    </b>
+                    <span>of {okRun.total_verified_demand_kits} verified kits allocated</span>
+                  </div>
+                  <Seg
+                    value={okRun.total_allocated_kits}
+                    max={okRun.total_verified_demand_kits}
+                    n={20}
+                    tone="mute"
+                    label={okRun.total_allocated_kits + ' of ' + okRun.total_verified_demand_kits + ' kits allocated'}
+                  />
+                  <dl className="solve-dl">
+                    <div>
+                      <dt>Unmet</dt>
+                      <dd>{okRun.unmet_demand_kits}</dd>
+                    </div>
+                    <div>
+                      <dt>Critical unmet</dt>
+                      <dd>{critical}</dd>
+                    </div>
+                    <div>
+                      <dt>Fairness gap</dt>
+                      <dd>{fairness}</dd>
+                    </div>
+                    <div>
+                      <dt>Solve</dt>
+                      <dd>{okRun.solver_runtime_ms} ms</dd>
+                    </div>
+                  </dl>
+                </>
+              ) : (
+                <p>No feasible allocation available.</p>
+              )}
+              {run.live_inputs_changed && <p className="ops-alert">Inputs changed since this solve.</p>}
+              <small className="solve-note">
+                Snapshot · {date(run.created_at)}. Approval does not dispatch vehicles.
+              </small>
+            </>
+          )}
+          {!d.latest_allocation_run_id ? (
+            <p className="solve-note">No approved operational plan.</p>
+          ) : (
+            d.latest_allocation_run_id !== run?.id && (
+              <div className="solve-approved">
+                <State q={approved} />
+                {approved.data && (
+                  <a href={'/allocation?run=' + approved.data.id}>
+                    Last approved operational plan · <span className="mono">{approved.data.id.slice(-8)}</span> ·{' '}
+                    {approved.data.total_allocated_kits}/{approved.data.total_verified_demand_kits} kits
+                  </a>
+                )}
+              </div>
+            )
           )}
         </section>
+
+        <section className="ov-activity metal" aria-label="Recent decisions and activity">
+          <div className="card-h">
+            <h2>Recent activity</h2>
+            <span className="muted">
+              {activity.data ? activity.data.data.length + ' latest recorded events, oldest first' : ''}
+            </span>
+            <a className="ops-link" href="/audit">
+              Audit trail ↗
+            </a>
+          </div>
+          <State q={activity} />
+          {activity.data && !activity.data.data.length && <Empty>No events match this view.</Empty>}
+          {activity.data && activity.data.data.length > 0 && (
+            <ol className="tline" style={{ ['--n' as string]: activity.data.data.length }}>
+              {activity.data.data
+                .slice()
+                .reverse()
+                .map((a, i) => {
+                  const f = family(a.event_type)
+                  const Icon = familyIcon[f]
+                  return (
+                    <li key={a.id} className={'tl-' + f + (i % 2 ? ' low' : '')}>
+                      <time className="tl-t" dateTime={a.created_at} title={date(a.created_at)}>
+                        {clock(a.created_at).slice(0, 5)}
+                      </time>
+                      <a
+                        className="tl-pill"
+                        href={a.allocation_run_id ? '/allocation?run=' + a.allocation_run_id : '/audit'}
+                      >
+                        <Icon size={15} aria-hidden />
+                        <span className="tl-x">
+                          <b>{human(a.event_type)}</b>
+                          <small>{a.summary}</small>
+                        </span>
+                        <span className="tl-tag">{a.actor_label}</span>
+                      </a>
+                    </li>
+                  )
+                })}
+            </ol>
+          )}
+        </section>
+
+        <section className="ov-villages metal" aria-label="Demand by village">
+          <div className="card-h vil-h">
+            <h2>Demand by village</h2>
+            {biggest && biggest.verified_kit_demand > 0 && (
+              <span className="peak-pill" title="Largest verified need">
+                Largest · {biggest.name.replace(/^Synthetic /, '')} <b>{biggest.verified_kit_demand}</b>
+              </span>
+            )}
+          </div>
+          <div className="vil-key">
+            <span>
+              <i className="k-total" /> Verified kits · unfilled part is unmet
+            </span>
+            {okRun && (
+              <span>
+                <i className="k-plan" /> Planned in latest feasible run
+              </span>
+            )}
+            {okRun && (
+              <span>
+                <i className="k-unmet" /> Partly planned
+              </span>
+            )}
+            <span>
+              <i className="k-none" /> No verified report (not zero need)
+            </span>
+          </div>
+          <State q={places} />
+          {villages && (
+            <Capsules
+              height={190}
+              items={(villages ?? [])
+                .slice()
+                .sort((x, y) => x.name.localeCompare(y.name))
+                .map((v) => {
+                  const cov = okRun?.village_coverage.find((c) => c.village_id === v.id)
+                  return {
+                    id: v.id,
+                    label: v.name.replace(/^Synthetic /, ''),
+                    total: v.verified_kit_demand,
+                    part: okRun ? (cov?.allocated_kits ?? 0) : undefined,
+                    tone: !v.reachable && v.verified_kit_demand > 0 ? 'crit' : cov && cov.unmet_kits > 0 ? 'warn' : '',
+                    href: '/villages?id=' + v.id,
+                    note:
+                      v.contact_status === 'verification_required'
+                        ? 'No verified contact. Silence is not zero need.'
+                        : v.reported_kit_demand !== v.verified_kit_demand
+                          ? v.reported_kit_demand + ' reported, ' + v.verified_kit_demand + ' verified'
+                          : undefined,
+                  }
+                })}
+            />
+          )}
+        </section>
+
+        <section className="ov-svc" aria-label="System readiness">
+          <div className="card-h">
+            <h2>System readiness</h2>
+          </div>
+          <State q={integrations} />
+          {integrations.data && <Readiness list={integrations.data.data} />}
+          {integrations.data && !integrations.data.data.length && <Empty>No integration status available.</Empty>}
+          <details className="diag">
+            <summary>Technical diagnostics</summary>
+            <dl>
+              {integrations.data?.data.map((i) => (
+                <div key={i.name}>
+                  <dt>
+                    {human(i.name)} <small>{human(i.state)}</small>
+                  </dt>
+                  <dd>{i.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </section>
       </div>
-    </>
+    </div>
+  )
+}
+type Ready = { tone: 'ok' | 'warn' | 'crit' | 'mute'; state: string; note: string }
+function Readiness({ list }: { list: S['Integration'][] }) {
+  const st = (n: string) => list.find((i) => i.name === n)?.state
+  const any = (ns: string[]) => ns.some((n) => st(n) === 'available')
+  const known = (ns: string[]) => ns.some((n) => st(n) !== undefined)
+  const unknown: Ready = { tone: 'mute', state: 'Health unknown', note: 'No status reported' }
+  const comms: Ready = !known(['sms_simulator', 'android_sms', 'twilio', 'exotel'])
+    ? unknown
+    : any(['android_sms', 'twilio', 'exotel'])
+      ? { tone: 'ok', state: 'Gateway configured', note: 'Live delivery health is not monitored here' }
+      : st('sms_simulator') === 'available'
+        ? { tone: 'warn', state: 'Simulation mode', note: 'Labelled simulator only. No carrier gateway is configured.' }
+        : { tone: 'crit', state: 'Unavailable', note: 'No message intake is configured' }
+  const intel: Ready = !known(['gemini', 'featherless'])
+    ? unknown
+    : any(['gemini', 'featherless'])
+      ? { tone: 'ok', state: 'AI extraction configured', note: 'Every extraction still needs human verification' }
+      : {
+          tone: 'warn',
+          state: 'Rules-based fallback',
+          note: 'Structured phrases are parsed by rules. Other messages go to manual review.',
+        }
+  const solver = st('solver')
+  const alloc: Ready =
+    solver === undefined
+      ? unknown
+      : solver === 'available'
+        ? { tone: 'ok', state: 'Ready', note: 'Mathematical optimisation. Plans need human approval.' }
+        : { tone: 'crit', state: 'Unavailable', note: 'Recommendations cannot be generated' }
+  const db = st('database')
+  const data: Ready =
+    db === undefined
+      ? unknown
+      : db === 'available'
+        ? { tone: 'ok', state: 'Ready', note: 'Records and audit trail are stored' }
+        : { tone: 'crit', state: 'Unavailable', note: 'Records cannot be read or written' }
+  const rows: [string, typeof RadioTower, Ready][] = [
+    ['Communication network', RadioTower, comms],
+    ['Intelligence engine', BrainCircuit, intel],
+    ['Allocation engine', Calculator, alloc],
+    ['Data infrastructure', Database, data],
+  ]
+  return (
+    <ul className="ready">
+      {rows.map(([name, Icon, r]) => (
+        <li key={name} className={'ready-' + r.tone}>
+          <span className="ready-ico" aria-hidden>
+            <Icon size={18} />
+          </span>
+          <span className="ready-t">
+            <b>{name}</b>
+            <span className="ready-s">
+              <i aria-hidden /> {r.state}
+            </span>
+            <small>{r.note}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 const auditTypes: S['AuditEventType'][] = [
@@ -614,59 +957,93 @@ export function Audit() {
     setParams(filters.toString())
     if (params === filters.toString()) events.refresh()
   }
+  const rows = events.data?.data ?? []
+  const fams = ['msg', 'ext', 'rev', 'road', 'plan', 'res'] as const
+  const famName = {
+    msg: 'Messages',
+    ext: 'Extraction',
+    rev: 'Review',
+    road: 'Roads',
+    plan: 'Allocation',
+    res: 'Resources',
+  }
+  const counts = fams.map((f) => rows.filter((a) => family(a.event_type) === f).length)
+  const peak = Math.max(1, ...counts)
   return (
-    <div className="ops">
-      <form
-        className="panel ops-fields"
-        onSubmit={apply}
-        onReset={() => {
-          setParams('')
-          setOffset(0)
-          setError('')
-        }}
-      >
-        <label>
-          Event type
-          <select name="event_type">
-            <option value="">All events</option>
-            {auditTypes.map((t) => (
-              <option key={t} value={t}>
-                {human(t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Allocation run ID
-          <input
-            name="allocation_run_id"
-            placeholder="Full UUID"
-            pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
-          />
-        </label>
-        <label>
-          From · local time
-          <input name="occurred_from" type="datetime-local" step="1" />
-        </label>
-        <label>
-          To · local time
-          <input name="occurred_to" type="datetime-local" step="1" />
-        </label>
-        <div className="ops-row">
-          <button className="primary">Apply filters</button>
-          <button type="reset">Clear</button>
-        </div>
-      </form>
+    <div className="ops audit-grid">
+      <aside className="audit-side">
+        <form
+          className="panel ops-fields"
+          onSubmit={apply}
+          onReset={() => {
+            setParams('')
+            setOffset(0)
+            setError('')
+          }}
+        >
+          <label>
+            Event type
+            <select name="event_type">
+              <option value="">All events</option>
+              {auditTypes.map((t) => (
+                <option key={t} value={t}>
+                  {human(t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Allocation run ID
+            <input
+              name="allocation_run_id"
+              placeholder="Full UUID"
+              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+            />
+          </label>
+          <label>
+            From · local time
+            <input name="occurred_from" type="datetime-local" step="1" />
+          </label>
+          <label>
+            To · local time
+            <input name="occurred_to" type="datetime-local" step="1" />
+          </label>
+          <div className="ops-row">
+            <button className="primary">Apply filters</button>
+            <button type="reset">Clear</button>
+          </div>
+        </form>
+        {events.loading && <Skeleton rows={5} h={50} />}
+        {events.data && (
+          <section className="panel audit-mix" aria-label="Event mix on this page">
+            <h2>Event mix</h2>
+            <small>{rows.length} events on this page · tile brightness is the share of the busiest kind</small>
+            <div className="mix">
+              {fams.map((f, i) => {
+                const Icon = familyIcon[f]
+                return (
+                  <div
+                    key={f}
+                    className={'mix-t ev-' + f + (counts[i] ? '' : ' zero')}
+                    style={{ ['--k' as string]: counts[i] / peak }}
+                  >
+                    <Icon size={15} aria-hidden />
+                    <b>{counts[i]}</b>
+                    <span>{famName[f]}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+      </aside>
       {error && <p role="alert">{error}</p>}
-      <section className="panel">
+      <section className="panel audit-main">
         <div className="ops-row">
           <h2>Decision history {events.data && '· ' + events.data.page.total}</h2>
           <button onClick={events.refresh}>Refresh</button>
         </div>
-        <p>
-          Actor labels are supplied by operators using a shared credential. All results use Indian Standard
-          Time.
-        </p>
+        <p>Actor labels are supplied by operators using a shared credential. All results use Indian Standard Time.</p>
         <State q={events} />
         {events.data && (
           <>
@@ -761,12 +1138,7 @@ function Simulator() {
     try {
       const body = JSON.stringify(request)
       if (previous.current?.body !== body) previous.current = { body, key: crypto.randomUUID() }
-      const res = await api<S['SimulationResponse']>(
-        'messages/simulations',
-        'POST',
-        request,
-        previous.current.key,
-      )
+      const res = await api<S['SimulationResponse']>('messages/simulations', 'POST', request, previous.current.key)
       setResult(res)
       previous.current = null
     } catch (err) {
@@ -783,8 +1155,8 @@ function Simulator() {
       {event.data?.data && (
         <form onSubmit={submit} className="ops-stack">
           <p>
-            Creates a persistent simulator record in {event.data.data.name}. This uses the structured parser
-            and sends no cellular SMS. Enter synthetic content only.
+            Creates a persistent simulator record in {event.data.data.name}. This uses the structured parser and sends
+            no cellular SMS. Enter synthetic content only.
           </p>
           <label>
             Structured SMS
@@ -825,6 +1197,7 @@ export function Inbox() {
   const [offset, setOffset] = useState(0)
   const [source, setSource] = useState('')
   const [query, setQuery] = useState('')
+  const selected = routeParam('msg')
   const messages = useApi<S['MessagePage']>(
     'messages?limit=40&offset=' + offset + (source ? '&source=' + source : ''),
     true,
@@ -848,125 +1221,276 @@ export function Inbox() {
       .toLowerCase()
       .includes(query.trim().toLowerCase())
   })
+  const current = messages.data?.data.find((m) => m.id === selected)
+  const currentReport = reports.data?.data.find((r) => r.id === current?.extracted_report_id)
+  const counts = reports.data?.data.reduce<Record<string, number>>(
+    (acc, r) => ((acc[r.status] = (acc[r.status] ?? 0) + 1), acc),
+    {},
+  )
   return (
     <div className="ops">
-      <Simulator />
-      <div className="panel">
-        <div className="ops-fields">
-          <label>
-            Search this page
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="SMS text, village, ID or status"
-            />
-          </label>
-          <label>
-            Source
-            <select
-              value={source}
-              onChange={(e) => {
-                setSource(e.target.value)
-                setOffset(0)
-              }}
-            >
-              <option value="">All sources</option>
-              {['android_sms', 'simulator', 'twilio', 'exotel'].map((s) => (
-                <option key={s} value={s}>
-                  {human(s)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <a className="ops-link" href="/verification">
-            Review queue ↗
+      <div className="inbox-strip">
+        {(['needs_review', 'extraction_failed', 'verified', 'rejected'] as const).map((s) => (
+          <a key={s} href={'/verification?status=' + s} className={'strip-cell s-' + s}>
+            <span>{human(s)}</span>
+            <b className="mono">
+              <Num value={counts ? (counts[s] ?? 0) : null} />
+            </b>
           </a>
+        ))}
+        <div className="strip-cell muted">
+          <span>Messages on record</span>
+          <b className="mono">
+            <Num value={messages.data?.page.total ?? null} />
+          </b>
         </div>
-        <p>
-          Private SMS text is hidden. Open a report for authorised review. Provider messages reflect stored
-          webhooks only.
-        </p>
-        <State q={messages} />
-        <State q={reports} />
-        <State q={places} />
-        {rows &&
-          (!rows.length ? (
-            <Empty>No matching messages on this page.</Empty>
-          ) : (
-            <Table headers={['Received', 'Source', 'Village', 'Extraction', 'Review', 'Report']}>
-              {rows.map((m) => {
-                const r = reports.data?.data.find((v) => v.id === m.extracted_report_id)
-                const v = places.data?.data.find((v) => v.id === r?.village_id)
-                return (
-                  <tr key={m.id}>
-                    <td>
-                      {date(m.received_at)}
-                      <small>Hint · {m.language_hint}</small>
-                    </td>
-                    <td>
-                      <Source m={m} />
-                    </td>
-                    <td>{v ? <VillageLink v={v} /> : r ? 'Unresolved' : 'See report'}</td>
-                    <td>{r ? method(r) : 'See report'}</td>
-                    <td>{r ? <Badge value={r.status} /> : 'See report'}</td>
-                    <td>
-                      <ReportLink id={m.extracted_report_id} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </Table>
-          ))}
-        {reports.data && reports.data.page.total > 200 && (
-          <p>Extraction details here cover the newest 200 reports. Inspect older reports individually.</p>
+      </div>
+      {counts && (
+        <div
+          className="pipe"
+          role="img"
+          aria-label={
+            'Report status mix: ' +
+            Object.entries(counts)
+              .map(([k, n]) => human(k) + ' ' + n)
+              .join(', ')
+          }
+        >
+          {(['verified', 'needs_review', 'extraction_failed', 'rejected'] as const).map((st) =>
+            counts[st] ? (
+              <i
+                key={st}
+                className={'pipe-' + st}
+                style={{ flexGrow: counts[st] }}
+                title={human(st) + ' · ' + counts[st]}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+      <Simulator />
+      <div className={'split' + (current ? ' open' : '')}>
+        <section className="panel split-list">
+          <div className="ops-fields toolbar">
+            <label>
+              Search this page
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="SMS text, village, ID or status"
+              />
+            </label>
+            <label>
+              Source
+              <select
+                value={source}
+                onChange={(e) => {
+                  setSource(e.target.value)
+                  setOffset(0)
+                }}
+              >
+                <option value="">All sources</option>
+                {['android_sms', 'simulator', 'twilio', 'exotel'].map((s) => (
+                  <option key={s} value={s}>
+                    {human(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <a className="ops-link" href="/verification">
+              Review queue ↗
+            </a>
+          </div>
+          <p className="fine">
+            Private SMS text is hidden in this list. Select a message to inspect it, or open its report for authorised
+            review. Provider messages reflect stored webhooks only.
+          </p>
+          <State q={messages} />
+          <State q={reports} />
+          <State q={places} />
+          {!rows && messages.loading && <Skeleton rows={6} h={30} />}
+          {rows &&
+            (!rows.length ? (
+              <Empty>No matching messages on this page.</Empty>
+            ) : (
+              <Table headers={['Received', 'Source', 'Village', 'Extraction', 'Review', 'Report']}>
+                {rows.map((m) => {
+                  const r = reports.data?.data.find((v) => v.id === m.extracted_report_id)
+                  const v = places.data?.data.find((v) => v.id === r?.village_id)
+                  return (
+                    <tr
+                      key={m.id}
+                      className={'pickable' + (m.id === selected ? ' picked' : '')}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest('a')) return
+                        setParams({ msg: m.id === selected ? null : m.id })
+                      }}
+                    >
+                      <td>
+                        <button
+                          className="linkish row-open"
+                          aria-label={'Inspect message received ' + date(m.received_at)}
+                          aria-pressed={m.id === selected}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setParams({ msg: m.id === selected ? null : m.id })
+                          }}
+                        >
+                          <span className="mono">{date(m.received_at)}</span>
+                        </button>
+                        <small>Hint · {m.language_hint}</small>
+                      </td>
+                      <td>
+                        <Source m={m} />
+                      </td>
+                      <td>{v ? <VillageLink v={v} /> : r ? 'Unresolved' : 'See report'}</td>
+                      <td>{r ? method(r) : 'See report'}</td>
+                      <td>{r ? <Badge value={r.status} /> : 'See report'}</td>
+                      <td>
+                        <ReportLink id={m.extracted_report_id} />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </Table>
+            ))}
+          {reports.data && reports.data.page.total > 200 && (
+            <p>Extraction details here cover the newest 200 reports. Inspect older reports individually.</p>
+          )}
+          {messages.data && <Pager page={messages.data.page} set={setOffset} />}
+        </section>
+        {current && (
+          <aside className="panel split-detail" aria-label="Message details">
+            <header className="sec-head">
+              <h2>
+                Message <span className="mono">{current.id.slice(-8)}</span>
+              </h2>
+              <button className="cc-x" aria-label="Close message details" onClick={() => setParams({ msg: null })}>
+                ×
+              </button>
+            </header>
+            <Message id={current.id} key={current.id} />
+            {currentReport ? (
+              <div className="extract">
+                <div className="eyebrow">Extraction</div>
+                <div className="ops-row">
+                  <Badge value={currentReport.status} />
+                  <span>{method(currentReport)}</span>
+                </div>
+                <dl className="pick-dl">
+                  <dt>Village</dt>
+                  <dd>
+                    {places.data?.data.find((v) => v.id === currentReport.village_id)?.name ??
+                      (currentReport.village_id ? 'Unavailable' : 'Unresolved')}
+                  </dd>
+                  <dt>Reported kits</dt>
+                  <dd>{currentReport.status === 'extraction_failed' ? '—' : currentReport.reported_kit_quantity}</dd>
+                  <dt>Verified kits</dt>
+                  <dd>{currentReport.verified_kit_quantity ?? 'Not verified'}</dd>
+                  <dt>Urgency</dt>
+                  <dd>
+                    <Badge value={currentReport.urgency} />
+                  </dd>
+                  <dt>Safety</dt>
+                  <dd>
+                    <Badge value={currentReport.safety_status} />
+                  </dd>
+                  <dt>Confidence</dt>
+                  <dd>
+                    <Badge value={currentReport.confidence} />
+                  </dd>
+                </dl>
+                <a className="btn primary" href={'/verification?id=' + currentReport.id}>
+                  {currentReport.status === 'needs_review' || currentReport.status === 'extraction_failed'
+                    ? 'Open human review'
+                    : 'Open report'}
+                </a>
+              </div>
+            ) : (
+              <p className="fine">Extraction details are outside the newest 200 reports.</p>
+            )}
+          </aside>
         )}
-        {messages.data && <Pager page={messages.data.page} set={setOffset} />}
       </div>
     </div>
   )
 }
+function uncertainties(r: ReportRow, village?: Village) {
+  const f: string[] = []
+  if (r.status === 'extraction_failed') f.push('Extraction failed. Every field needs manual entry from the SMS.')
+  if (!r.village_id) f.push('Village not resolved from the message.')
+  else if (!village) f.push('Resolved village is not in the current village list.')
+  if (r.confidence !== 'high') f.push('Extraction confidence is ' + r.confidence + '.')
+  if (r.urgency === 'unknown') f.push('Urgency was not stated.')
+  if (r.safety_status === 'unknown') f.push('Safety was not stated.')
+  if (r.status !== 'extraction_failed' && r.reported_kit_quantity === 0) f.push('No kit quantity was reported.')
+  return f
+}
 function ReportSummary({ r, places }: { r: ReportRow; places: Village[] }) {
   const village = places.find((v) => v.id === r.village_id)
+  const flags = r.status === 'verified' || r.status === 'rejected' ? [] : uncertainties(r, village)
   return (
     <>
       <div className="ops-row">
         <Badge value={r.status} />
-        {village ? (
-          <VillageLink v={village} />
-        ) : r.village_id ? (
-          'Village details unavailable'
-        ) : (
-          'Village unresolved'
-        )}
+        {village ? <VillageLink v={village} /> : r.village_id ? 'Village details unavailable' : 'Village unresolved'}
       </div>
-      <Message id={r.incoming_message_id} />
-      <div>
-        <strong>{method(r)}</strong>
-        <p>{r.evidence_summary || 'No evidence summary available.'}</p>
+      {flags.length > 0 && (
+        <ul className="flags" aria-label="Needs your judgement">
+          {flags.map((x) => (
+            <li key={x}>
+              <TriangleAlert size={13} /> {x}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="sms-box">
+        <div className="eyebrow">Original message</div>
+        <Message id={r.incoming_message_id} />
+      </div>
+      <div className="extract">
+        <div className="eyebrow">Extracted · {method(r)}</div>
+        <dl className="pick-dl wide">
+          <dt>Reported kits</dt>
+          <dd className="mono">{r.status === 'extraction_failed' ? '—' : r.reported_kit_quantity}</dd>
+          <dt>Verified kits</dt>
+          <dd className="mono">{r.verified_kit_quantity ?? '—'}</dd>
+          <dt>Urgency</dt>
+          <dd>
+            <Badge value={r.urgency} />
+          </dd>
+          <dt>Safety</dt>
+          <dd>
+            <Badge value={r.safety_status} />
+          </dd>
+          <dt>Confidence</dt>
+          <dd>
+            <Badge value={r.confidence} kind="confidence" />
+          </dd>
+        </dl>
+        <p className="fine">{r.evidence_summary || 'No evidence summary available.'}</p>
       </div>
       {r.extraction_error && <div className="ops-error">{r.extraction_error}</div>}
-      <div className="ops-row">
-        Safety <Badge value={r.safety_status} /> Urgency <Badge value={r.urgency} /> Confidence{' '}
-        <Badge value={r.confidence} />
-      </div>
-      <Stats
-        items={[
-          ['Reported kits', r.status === 'extraction_failed' ? '—' : r.reported_kit_quantity],
-          ['Verified kits', r.verified_kit_quantity ?? '—'],
-        ]}
-      />
-      {r.needs.map((n, i) => (
-        <div key={i}>
-          <strong>
-            {human(n.category)} · {n.quantity}
-          </strong>{' '}
-          · {n.urgency} urgency · {n.confidence} confidence
-          <small>{n.evidence ? 'Evidence · ' + n.evidence : 'No evidence recorded for this need.'}</small>
-        </div>
-      ))}
+      {r.needs.length > 0 && (
+        <ul className="needs">
+          {r.needs.map((n, i) => (
+            <li key={i}>
+              <strong>
+                {human(n.category)} · {n.quantity}
+              </strong>{' '}
+              · {n.urgency} urgency · {n.confidence} confidence
+              <small>{n.evidence ? 'Evidence · ' + n.evidence : 'No evidence recorded for this need.'}</small>
+            </li>
+          ))}
+        </ul>
+      )}
       {!r.needs.length && <small>No supporting need excerpts available.</small>}
-      {r.incident_id && <small>Incident · {r.incident_id}</small>}
+      {r.incident_id && (
+        <small>
+          Incident · <span className="mono">{r.incident_id}</span>
+        </small>
+      )}
       {r.reviewed_at && (
         <small>
           Reviewer label · {r.reviewer_label} · {date(r.reviewed_at)}
@@ -979,25 +1503,11 @@ function Actor() {
   return (
     <label>
       Reviewer label
-      <input
-        required
-        name="reviewer_label"
-        maxLength={80}
-        pattern=".*\S.*"
-        placeholder="Recorded in the audit trail"
-      />
+      <input required name="reviewer_label" maxLength={80} pattern=".*\S.*" placeholder="Recorded in the audit trail" />
     </label>
   )
 }
-function ReviewForm({
-  r,
-  places,
-  onSave,
-}: {
-  r: ReportRow
-  places: Village[]
-  onSave: (report: ReportRow) => void
-}) {
+function ReviewForm({ r, places, onSave }: { r: ReportRow; places: Village[]; onSave: (report: ReportRow) => void }) {
   const correction = r.status === 'verified'
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1060,10 +1570,7 @@ function ReviewForm({
       {!correction && (
         <label>
           Decision
-          <select
-            value={reject ? 'reject' : 'verify'}
-            onChange={(e) => setReject(e.target.value === 'reject')}
-          >
+          <select value={reject ? 'reject' : 'verify'} onChange={(e) => setReject(e.target.value === 'reject')}>
             <option value="verify">Verify report</option>
             <option value="reject">Reject report</option>
           </select>
@@ -1140,7 +1647,12 @@ function ReviewForm({
                       onChange={(e) =>
                         setNeeds(
                           needs.map((a, j) =>
-                            i === j ? { ...a, category: e.target.value as S['NonKitCategory'] } : a,
+                            i === j
+                              ? {
+                                  ...a,
+                                  category: e.target.value as S['NonKitCategory'],
+                                }
+                              : a,
                           ),
                         )
                       }
@@ -1159,9 +1671,7 @@ function ReviewForm({
                       required
                       value={Number.isNaN(n.quantity) ? '' : n.quantity}
                       onChange={(e) =>
-                        setNeeds(
-                          needs.map((a, j) => (i === j ? { ...a, quantity: e.target.valueAsNumber } : a)),
-                        )
+                        setNeeds(needs.map((a, j) => (i === j ? { ...a, quantity: e.target.valueAsNumber } : a)))
                       }
                     />
                   </label>
@@ -1173,7 +1683,12 @@ function ReviewForm({
                       onChange={(e) =>
                         setNeeds(
                           needs.map((a, j) =>
-                            i === j ? { ...a, urgency: e.target.value as S['Urgency'] } : a,
+                            i === j
+                              ? {
+                                  ...a,
+                                  urgency: e.target.value as S['Urgency'],
+                                }
+                              : a,
                           ),
                         )
                       }
@@ -1206,41 +1721,91 @@ function ReviewForm({
     </form>
   )
 }
+function QueueRail({ current, places }: { current: string; places: Village[] }) {
+  const q = useApi<S['ExtractedReportPage']>('extracted-reports?limit=30&status=needs_review', true)
+  const failed = useApi<S['ExtractedReportPage']>('extracted-reports?limit=30&status=extraction_failed', true)
+  const rows = [...(failed.data?.data ?? []), ...(q.data?.data ?? [])]
+  return (
+    <nav className="panel qrail" aria-label="Review queue">
+      <header className="sec-head">
+        <h2>Queue</h2>
+        <span className="tag mono">{rows.length}</span>
+      </header>
+      <State q={q} />
+      {!rows.length && q.data && <Empty>Nothing waiting for review.</Empty>}
+      <ul>
+        {rows.map((r) => {
+          const v = places.find((x) => x.id === r.village_id)
+          return (
+            <li key={r.id}>
+              <a href={'/verification?id=' + r.id} aria-current={r.id === current ? 'true' : undefined}>
+                <span className={'qdot s-' + r.status} aria-hidden />
+                <span className="qtext">
+                  <b>{v?.name.replace(/^Synthetic /, '') ?? 'Village unresolved'}</b>
+                  <small>
+                    {r.status === 'extraction_failed'
+                      ? 'Extraction failed'
+                      : r.reported_kit_quantity + ' kits reported'}{' '}
+                    · {r.urgency}
+                  </small>
+                </span>
+                <small className="mono">{r.id.slice(-4)}</small>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
 function ReportDetail({ id, places }: { id: string; places: Village[] }) {
   const q = useApi<ReportRow>('extracted-reports/' + encodeURIComponent(id))
   const [saved, setSaved] = useState<ReportRow>()
   const r = saved ?? q.data
   return (
-    <>
-      <div className="ops-row">
-        <a className="ops-link" href="/verification">
-          ← Back to queue
-        </a>
-        <a className="ops-link" href="/inbox">
-          SMS inbox ↗
-        </a>
-      </div>
-      <State q={q} />
-      {saved && (
-        <div className="panel" role="status">
-          Decision recorded · {saved.status} ·{' '}
-          <a className="ops-link" href="/verification?tab=duplicates">
-            Check duplicate suggestions ↗
+    <div className="review">
+      <QueueRail current={id} places={places} />
+      <div className="review-main">
+        <div className="ops-row">
+          <a className="ops-link" href="/verification">
+            ← Back to queue
+          </a>
+          <a className="ops-link" href="/inbox">
+            SMS inbox ↗
           </a>
         </div>
-      )}
-      {r && (
-        <div className="ops-pair">
-          <section className="panel ops-stack">
-            <h2>Report {id.slice(-8)}</h2>
-            <ReportSummary r={r} places={places} />
-          </section>
-          {r.status !== 'rejected' && (
-            <ReviewForm key={r.updated_at} r={r} places={places} onSave={setSaved} />
-          )}
-        </div>
-      )}
-    </>
+        <State q={q} />
+        {!r && q.loading && <Skeleton rows={8} h={20} />}
+        {saved && (
+          <div className="panel decided" role="status">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+              <circle cx="12" cy="12" r="10" />
+              <path d="M7 12.5l3.2 3.2L17 9" />
+            </svg>
+            <span>
+              Decision recorded · {saved.status} ·{' '}
+              <a className="ops-link" href="/verification?tab=duplicates">
+                Check duplicate suggestions ↗
+              </a>
+            </span>
+          </div>
+        )}
+        {r && (
+          <div className="ops-pair">
+            <section className="panel ops-stack">
+              <header className="sec-head">
+                <h2>
+                  Report <span className="mono">{id.slice(-8)}</span>
+                </h2>
+                <small>{date(r.created_at)}</small>
+              </header>
+              <ReportSummary r={r} places={places} />
+            </section>
+            {r.status !== 'rejected' && <ReviewForm key={r.updated_at} r={r} places={places} onSave={setSaved} />}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 function Duplicate({
@@ -1269,25 +1834,17 @@ function Duplicate({
     const same = request.decision === 'confirm_same'
     if (
       !confirm(
-        same
-          ? 'Link as one incident and keep only the maximum verified kit count?'
-          : 'Keep both reports separate?',
+        same ? 'Link as one incident and keep only the maximum verified kit count?' : 'Keep both reports separate?',
       )
     )
       return
     setError('')
     setBusy(true)
     try {
-      const fresh = await Promise.all(
-        [a.data, b.data].map((r) => api<ReportRow>('extracted-reports/' + r.id)),
-      )
+      const fresh = await Promise.all([a.data, b.data].map((r) => api<ReportRow>('extracted-reports/' + r.id)))
       if (fresh[0].updated_at !== a.data.updated_at || fresh[1].updated_at !== b.data.updated_at)
         throw new Error('Reports have changed. Reload and compare again.')
-      const result = await api<S['DuplicateCandidate']>(
-        'duplicate-candidates/' + c.id + '/decisions',
-        'POST',
-        request,
-      )
+      const result = await api<S['DuplicateCandidate']>('duplicate-candidates/' + c.id + '/decisions', 'POST', request)
       refresh(human(result.status))
     } catch (err) {
       setError(mutationError(err))
@@ -1315,8 +1872,8 @@ function Duplicate({
       {c.status === 'suggested' && (
         <form onSubmit={decide} className="ops-stack">
           <p>
-            Confirm only when both describe the same incident. Linking keeps the maximum verified quantity.
-            Distinct reports retain separate quantities.
+            Confirm only when both describe the same incident. Linking keeps the maximum verified quantity. Distinct
+            reports retain separate quantities.
           </p>
           <Actor />
           <div className="ops-row">
@@ -1337,10 +1894,7 @@ function Duplicates({ places }: { places: Village[] }) {
   const [open, setOpen] = useState('')
   const [saved, setSaved] = useState<string>()
   const [status, setStatus] = useState('suggested')
-  const q = useApi<S['DuplicatePage']>(
-    'duplicate-candidates?limit=25&offset=' + offset + '&status=' + status,
-    true,
-  )
+  const q = useApi<S['DuplicatePage']>('duplicate-candidates?limit=25&offset=' + offset + '&status=' + status, true)
   return (
     <section className="panel">
       <div className="ops-row">
@@ -1377,8 +1931,8 @@ function Duplicates({ places }: { places: Village[] }) {
                 aria-expanded={open === c.id}
                 onClick={() => setOpen(open === c.id ? '' : c.id)}
               >
-                {open === c.id ? '−' : '+'} {c.report_a_id.slice(-8)} / {c.report_b_id.slice(-8)} · score{' '}
-                {c.score} <Badge value={c.status} /> {c.reviewer_label && 'Reviewer · ' + c.reviewer_label}
+                {open === c.id ? '−' : '+'} {c.report_a_id.slice(-8)} / {c.report_b_id.slice(-8)} · score {c.score}{' '}
+                <Badge value={c.status} /> {c.reviewer_label && 'Reviewer · ' + c.reviewer_label}
               </button>
               {open === c.id && (
                 <Duplicate
@@ -1406,8 +1960,8 @@ function Contacts() {
     <section className="panel">
       <h2>Contact checks</h2>
       <p>
-        Silence adds no relief demand. Check villages with missing or stale contact. This score ranks
-        follow-up calls only.
+        Silence adds no relief demand. Check villages with missing or stale contact. This score ranks follow-up calls
+        only.
       </p>
       <State q={q} />
       <State q={p} />
@@ -1457,43 +2011,46 @@ function ReportsTable({ reports, places }: { reports: ReportRow[]; places: Villa
   return !reports.length ? (
     <Empty>No matching reports.</Empty>
   ) : (
-    <Table
-      headers={[
-        'Report',
-        'Village',
-        'Status',
-        'Safety',
-        'Urgency',
-        'Reported kits',
-        'Verified kits',
-        'Confidence',
-      ]}
-    >
+    <ul className="rq" aria-label="Reports">
       {reports.map((r) => {
         const v = places.find((v) => v.id === r.village_id)
         return (
-          <tr key={r.id}>
-            <td>
-              <ReportLink id={r.id} />
-              <small>{date(r.created_at)}</small>
-            </td>
-            <td>{v ? <VillageLink v={v} /> : r.village_id ? 'Unavailable' : 'Unresolved'}</td>
-            <td>
+          <li key={r.id} className={'rq-card u-' + r.urgency + ' s-' + r.status}>
+            <div className="rq-who">
+              <span className="rq-village">
+                {v ? <VillageLink v={v} /> : r.village_id ? 'Unavailable village' : 'Unresolved village'}
+              </span>
+              <span className="rq-meta">
+                <ReportLink id={r.id} />
+                <small>{date(r.created_at)}</small>
+              </span>
+            </div>
+            <div className="rq-tags">
               <Badge value={r.status} />
-            </td>
-            <td>
+              <span className="rq-k">Safety</span>
               <Badge value={r.safety_status} />
-            </td>
-            <td>
+              <span className="rq-k">Urgency</span>
               <Badge value={r.urgency} />
-            </td>
-            <td>{r.status === 'extraction_failed' ? '—' : r.reported_kit_quantity}</td>
-            <td>{r.verified_kit_quantity ?? '—'}</td>
-            <td>{r.confidence}</td>
-          </tr>
+              <span className="rq-k">Confidence</span>
+              <span className="rq-conf">{r.confidence}</span>
+            </div>
+            <div className="rq-kits">
+              <span>
+                <small>Reported kits</small>
+                <b>{r.status === 'extraction_failed' ? '—' : r.reported_kit_quantity}</b>
+              </span>
+              <span className="rq-arrow" aria-hidden>
+                →
+              </span>
+              <span className={r.verified_kit_quantity == null ? 'rq-pending' : 'rq-ok'}>
+                <small>Verified kits</small>
+                <b>{r.verified_kit_quantity ?? '—'}</b>
+              </span>
+            </div>
+          </li>
         )
       })}
-    </Table>
+    </ul>
   )
 }
 function Queue({ places }: { places: Village[] }) {
@@ -1513,31 +2070,52 @@ function Queue({ places }: { places: Village[] }) {
   ]
   return (
     <section className="panel">
-      <div className="ops-row">
+      <div className="sec-head">
         <h2>Report review</h2>
-        <label>
-          Status
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value)
-              setOffset(0)
-            }}
-          >
-            <option value="">All reports</option>
-            {statuses.map((s) => (
-              <option key={s} value={s}>
-                {human(s)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="seg" role="group" aria-label="Report status">
+          {[
+            ['needs_review', 'Needs review'],
+            ['extraction_failed', 'Failed'],
+            ['verified', 'Verified'],
+            ['rejected', 'Rejected'],
+            ['', 'All'],
+          ].map(([s, l]) => (
+            <button
+              key={s}
+              aria-pressed={status === s}
+              onClick={() => {
+                setStatus(s)
+                setOffset(0)
+              }}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
       </div>
-      <p>
-        Review uncertain fields manually. Failed extractions appear separately under “extraction failed”.
-        Inspect verified reports to correct quantities.
+      <label className="sr-label">
+        Status
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value)
+            setOffset(0)
+          }}
+        >
+          <option value="">All reports</option>
+          {statuses.map((s) => (
+            <option key={s} value={s}>
+              {human(s)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="fine">
+        Review uncertain fields manually. Failed extractions appear separately under “extraction failed”. Inspect
+        verified reports to correct quantities.
       </p>
       <State q={reports} />
+      {!reports.data && reports.loading && <Skeleton rows={5} h={28} />}
       {reports.data && (
         <>
           <ReportsTable reports={reports.data.data} places={places} />
@@ -1551,6 +2129,13 @@ export function Verification() {
   const tab = routeParam('tab') ?? 'reports',
     id = routeParam('id')
   const places = useApi<S['VillagePage']>('villages?limit=200')
+  const summary = useSummary()
+  const s = summary.data
+  const n: Record<string, number | undefined> = {
+    reports: s && s.reports_needs_review + s.reports_extraction_failed,
+    duplicates: s?.duplicate_candidates_open,
+    contacts: s?.verification_required_count,
+  }
   return (
     <div className="ops">
       <State q={places} />
@@ -1558,18 +2143,18 @@ export function Verification() {
         places.data && <ReportDetail id={id} places={places.data.data} />
       ) : (
         <>
-          <div className="ops-row">
-            {['reports', 'duplicates', 'contacts'].map((t) => (
-              <a
-                key={t}
-                className={'btn ' + (tab === t ? 'primary' : '')}
-                aria-current={tab === t ? 'page' : undefined}
-                href={'/verification?tab=' + t}
-              >
-                {t[0].toUpperCase() + t.slice(1)}
+          <nav className="tabs" aria-label="Verification views">
+            {[
+              ['reports', 'Reports'],
+              ['duplicates', 'Duplicates'],
+              ['contacts', 'Contacts'],
+            ].map(([t, l]) => (
+              <a key={t} aria-current={tab === t ? 'page' : undefined} href={'/verification?tab=' + t}>
+                {l}
+                {n[t] != null && <b className="mono">{n[t]}</b>}
               </a>
             ))}
-          </div>
+          </nav>
           {tab === 'contacts' ? (
             <Contacts />
           ) : tab === 'duplicates' ? (
@@ -1590,6 +2175,8 @@ function VillageInspector({ id }: { id: string }) {
   const demand = useApi<S['VillageDemand']>(path + '/demand', true)
   const latest = useApi<S['AllocationRunPage']>('allocation-runs?limit=1', true)
   const priority = useApi<S['VerificationPriorities']>('verification-priorities', true)
+  const graph = useApi<S['RoadNetwork']>('road-network')
+  const places = useApi<S['VillagePage']>('villages?limit=200')
   const p = priority.data?.data.find((row) => row.village_id === id)
   const v = detail.data
   return (
@@ -1614,9 +2201,7 @@ function VillageInspector({ id }: { id: string }) {
               Last message · {date(v.last_message_at)} <State q={priority} />
               {typeof p?.gap === 'string' && <Badge value={p.gap} />}
             </div>
-            {v.contact_status === 'verification_required' && (
-              <p>Contact needs verification. Silence adds no demand.</p>
-            )}
+            {v.contact_status === 'verification_required' && <p>Contact needs verification. Silence adds no demand.</p>}
             <Stats
               items={[
                 ['Reported kits', v.reported_kit_demand],
@@ -1625,6 +2210,20 @@ function VillageInspector({ id }: { id: string }) {
               ]}
             />
           </section>
+          {graph.data && (
+            <section className="panel vi-map" aria-label="Location">
+              <Atlas
+                network={graph.data}
+                villages={places.data?.data}
+                run={
+                  latest.data?.data[0] && ['optimal', 'feasible'].includes(latest.data.data[0].solver_status)
+                    ? latest.data.data[0]
+                    : null
+                }
+                selected={graph.data.nodes.find((n) => n.village_id === id)?.id ?? null}
+              />
+            </section>
+          )}
           <div className="ops-pair">
             <section className="panel">
               <h2>Other needs</h2>
@@ -1668,10 +2267,7 @@ function VillageInspector({ id }: { id: string }) {
           </section>
           <section className="panel">
             <h2>Incident records</h2>
-            <p>
-              Linked reports share an incident. Verified demand uses the maximum verified quantity per
-              incident.
-            </p>
+            <p>Linked reports share an incident. Verified demand uses the maximum verified quantity per incident.</p>
             {demand.data &&
               (!demand.data.demand_records.length ? (
                 <Empty>No verified demand records.</Empty>
@@ -1700,6 +2296,8 @@ export function Villages() {
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const places = useApi<S['VillagePage']>(id ? null : 'villages?limit=200', true)
+  const graph = useApi<S['RoadNetwork']>(id ? null : 'road-network', true)
+  const [hover, setHover] = useState<string | null>(null)
   const rows = places.data?.data.filter(
     (v) =>
       (!status || v.contact_status === status) &&
@@ -1710,67 +2308,108 @@ export function Villages() {
       {id ? (
         <VillageInspector id={id} />
       ) : (
-        <section className="panel">
-          <div className="ops-fields">
-            <label>
-              Search villages or districts
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-            </label>
-            <label>
-              Contact state
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="">All villages</option>
-                {['verification_required', 'report_received', 'verified'].map((t) => (
-                  <option key={t} value={t}>
-                    {human(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <a className="ops-link" href="/verification?tab=contacts">
-              Contact priorities ↗
-            </a>
-          </div>
-          <p>
-            Zero verified kits can mean there is no verified report. Check contact before interpreting demand.
-          </p>
-          <State q={places} />
-          {rows &&
-            (!rows.length ? (
-              <Empty>No matching villages.</Empty>
-            ) : (
-              <Table
-                headers={[
-                  'Village',
-                  'Contact',
-                  'Reported kits',
-                  'Verified kits',
-                  'Other needs',
-                  'Access',
-                  'Last SMS',
-                ]}
-              >
-                {rows.map((v) => (
-                  <tr key={v.id}>
-                    <td>
-                      <VillageLink v={v} />
-                      <small>{v.district}</small>
-                    </td>
-                    <td>
-                      <Badge value={v.contact_status} />
-                    </td>
-                    <td>{v.reported_kit_demand}</td>
-                    <td>{v.verified_kit_demand}</td>
-                    <td>{v.open_need_categories.join(', ') || 'None listed'}</td>
-                    <td>
-                      <Badge value={v.reachable ? 'reachable' : 'unreachable'} />
-                    </td>
-                    <td>{date(v.last_message_at)}</td>
-                  </tr>
-                ))}
-              </Table>
-            ))}
-        </section>
+        <div className="vsplit">
+          <section className="panel vlist">
+            <div className="ops-fields vtools">
+              <label>
+                Search villages or districts
+                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+              </label>
+              <label>
+                Contact state
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="">All villages</option>
+                  {['verification_required', 'report_received', 'verified'].map((t) => (
+                    <option key={t} value={t}>
+                      {human(t)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <a className="ops-link" href="/verification?tab=contacts">
+                Contact priorities ↗
+              </a>
+            </div>
+            <p className="vnote">
+              Zero verified kits can mean there is no verified report. Check contact before interpreting demand.
+            </p>
+            <State q={places} />
+            {places.loading && <Skeleton rows={10} h={56} />}
+            {rows &&
+              (!rows.length ? (
+                <Empty>No matching villages.</Empty>
+              ) : (
+                <Table
+                  headers={[
+                    'Village',
+                    'Contact · access',
+                    'Reported',
+                    'Verified kits',
+                    'Other needs',
+                    'Last SMS (IST)',
+                  ]}
+                >
+                  {rows.map((v) => (
+                    <tr
+                      key={v.id}
+                      className={hover === v.id ? 'picked' : undefined}
+                      onPointerEnter={() => setHover(v.id)}
+                      onPointerLeave={() => setHover(null)}
+                    >
+                      <td>
+                        <VillageLink v={v} />
+                        <small>{v.district}</small>
+                      </td>
+                      <td className="vcontact">
+                        <Badge value={v.contact_status} />
+                        <small className={v.reachable ? undefined : 'vcut'}>
+                          {v.reachable ? 'Reachable' : 'Unreachable · no open path'}
+                        </small>
+                      </td>
+                      <td className="mono">{v.reported_kit_demand}</td>
+                      <td className="mono">
+                        <span className="kv">
+                          {v.verified_kit_demand}
+                          <Bar
+                            value={v.verified_kit_demand}
+                            max={Math.max(1, ...rows.map((x) => x.verified_kit_demand))}
+                          />
+                        </span>
+                      </td>
+                      <td className="vneeds" title={v.open_need_categories.join(', ') || undefined}>
+                        {v.open_need_categories.join(', ') || 'None listed'}
+                      </td>
+                      <td className="vwhen" title={date(v.last_message_at)}>
+                        {v.last_message_at
+                          ? new Date(v.last_message_at).toLocaleString('en-GB', {
+                              timeZone: 'Asia/Kolkata',
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : 'No SMS'}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              ))}
+          </section>
+          <section className="panel vmap" aria-label="Village map">
+            <State q={graph} />
+            {graph.data && (
+              <Atlas
+                network={graph.data}
+                villages={places.data?.data}
+                highlight={hover ? graph.data.nodes.filter((n) => n.village_id === hover).map((n) => n.id) : undefined}
+                onPick={(p) => {
+                  if (p.kind === 'node' && p.node.village_id) location.assign('/villages?id=' + p.node.village_id)
+                }}
+              />
+            )}
+            <p className="fine">Select a village on the map to open its record.</p>
+          </section>
+        </div>
       )}
     </div>
   )

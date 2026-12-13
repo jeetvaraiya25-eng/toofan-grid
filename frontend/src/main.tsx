@@ -3,7 +3,12 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist'
 import './base.css'
 
-const Page = location.pathname === '/' ? lazy(() => import('./Story')) : lazy(() => import('./Command'))
+const Page =
+  location.pathname === '/'
+    ? lazy(() => import('./Story'))
+    : location.pathname === '/signin'
+      ? lazy(() => import('./SignIn'))
+      : lazy(() => import('./Command'))
 class Boundary extends Component<{ children: ReactNode }> {
   state = { failed: false }
   static getDerivedStateFromError() {
