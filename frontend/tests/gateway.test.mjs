@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import test from 'node:test'
-import { accessFor, createGateway, routeOf, sanitizePublic } from '../gateway.mjs'
+import { accessFor, createGateway, inboundRoute, routeOf, sanitizePublic } from '../gateway.mjs'
 
 function forged(secret, exp) {
   const payload = Buffer.from(JSON.stringify({ exp, v: 1 })).toString('base64url')
@@ -190,4 +190,54 @@ test('sessions are signed with a separate secret and expire', async () => {
     body: Buffer.from(JSON.stringify({ code: 'a-long-local-code' })),
   })
   assert.equal(reused.status, 503)
+})
+
+test('production rewrites keep nested public reads and reject anonymous writes', async () => {
+  assert.deepEqual(inboundRoute({ url: '/api/gateway?tg_route=session', query: { tg_route: 'session' } }), {
+    path: 'session',
+    search: '',
+  })
+  assert.deepEqual(
+    inboundRoute({
+      url: '/api/gateway?tg_route=dashboard%2Fsummary&limit=1',
+      query: { tg_route: 'dashboard/summary', limit: '1' },
+    }),
+    { path: 'dashboard/summary', search: '?limit=1' },
+  )
+  assert.equal(inboundRoute({ url: '/api/gateway/dashboard/summary', query: {} }).path, 'dashboard/summary')
+  let called = ''
+  const gateway = createGateway({
+    token: 'server-token-not-for-the-browser',
+    upstream: 'http://upstream.test',
+    accessCode: 'a-long-local-code',
+    signingSecret: 'separate-signing-secret',
+    production: true,
+    fetchImpl: async (url) => {
+      called = url
+      return new Response(JSON.stringify({ nodes: [], edges: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  const session = await gateway.handle({ method: 'GET', path: 'session', headers: {} })
+  assert.equal(session.status, 200)
+  assert.deepEqual(session.body, { operator: false })
+  const reading = await gateway.handle({
+    method: 'GET',
+    path: inboundRoute({ url: '/api/gateway?tg_route=dashboard/summary', query: { tg_route: 'dashboard/summary' } }).path,
+    headers: {},
+  })
+  assert.equal(reading.status, 200)
+  assert.equal(called, 'http://upstream.test/api/v1/dashboard/summary')
+  called = ''
+  const writing = await gateway.handle({
+    method: 'POST',
+    path: 'allocation-runs',
+    headers: {},
+    body: Buffer.from('{}'),
+  })
+  assert.equal(writing.status, 403)
+  assert.match(writing.body.error.message, /Same-origin/)
+  assert.equal(called, '')
 })

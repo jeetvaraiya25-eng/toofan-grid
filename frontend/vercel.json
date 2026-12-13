@@ -1,10 +1,10 @@
 {
   "rewrites": [
-    { "source": "/bridge/:path*", "destination": "/api/gateway/:path*" },
+    { "source": "/bridge/:path*", "destination": "/api/gateway?tg_route=:path*" },
     { "source": "/((?!api/|bridge/|assets/|geo/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/gateway/[...path].js": {
+    "api/gateway.js": {
       "includeFiles": "publications/**"
     }
   }

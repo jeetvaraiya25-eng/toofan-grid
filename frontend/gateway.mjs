@@ -60,6 +60,39 @@ export function routeOf(path) {
   return clean === 'evidence' ? 'benchmarks' : clean
 }
 
+function firstQuery(value) {
+  const item = Array.isArray(value) ? value[0] : value
+  return item == null ? '' : String(item)
+}
+
+function decodeRoute(value) {
+  const text = String(value || '').replace(/^\/+|\/+$/g, '')
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+// Vercel serves one function at /api/gateway. The browser path arrives as tg_route
+// because a catch-all under /api/gateway only matched a single segment in production.
+export function inboundRoute(input) {
+  const url = new URL(input?.url || '/', 'http://localhost')
+  const query = input?.query || {}
+  let route = firstQuery(query.tg_route) || url.searchParams.get('tg_route') || ''
+  if (!route) {
+    const pathname = decodeRoute(url.pathname)
+    if (pathname.startsWith('api/gateway/')) route = pathname.slice('api/gateway/'.length)
+    else if (pathname.startsWith('bridge/')) route = pathname.slice('bridge/'.length)
+    else if (pathname === 'api/gateway' || pathname === 'bridge') route = ''
+    else route = pathname
+  }
+  route = decodeRoute(route)
+  url.searchParams.delete('tg_route')
+  const search = url.searchParams.toString()
+  return { path: route, search: search ? '?' + search : '' }
+}
+
 export function accessFor(method, route, operator) {
   const verb = String(method || '').toUpperCase()
   if (!route || verb === 'OPTIONS') return 'deny'
@@ -215,7 +248,9 @@ export function createGateway(options) {
           mode: operator ? 'operator' : 'public',
         },
       }
-    if (headers['x-grid'] !== 'local')
+    const grid = headers['x-grid'] ?? headers['X-Grid']
+    const gridValue = Array.isArray(grid) ? grid[0] : grid
+    if (verb !== 'GET' && verb !== 'HEAD' && gridValue !== 'local')
       return { status: 403, body: { error: { message: 'Same-origin requests only.' } } }
     const route = routeOf(path)
     const gate = accessFor(verb, route, operator)

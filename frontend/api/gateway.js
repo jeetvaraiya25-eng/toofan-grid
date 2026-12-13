@@ -1,5 +1,5 @@
-import { createGateway } from '../../gateway.mjs'
-import { evidence } from '../../evidence.mjs'
+import { createGateway, inboundRoute } from '../gateway.mjs'
+import { evidence } from '../evidence.mjs'
 
 const gateway = createGateway({
   token: process.env.OPERATOR_API_TOKEN || '',
@@ -33,14 +33,13 @@ function readBody(req) {
 
 export default async function handler(req, res) {
   try {
-    const parts = [req.query.path].flat().filter(Boolean)
-    const url = new URL(req.url, 'http://localhost')
+    const inbound = inboundRoute({ url: req.url, query: req.query })
     const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req)
     const forwarded = req.headers['x-forwarded-for']
     const result = await gateway.handle({
       method: req.method,
-      path: parts.map((part) => decodeURIComponent(part)).join('/'),
-      search: url.search,
+      path: inbound.path,
+      search: inbound.search,
       headers: req.headers,
       body,
       ip: typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : 'vercel',
